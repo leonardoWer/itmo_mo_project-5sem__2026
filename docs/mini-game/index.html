@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="style.css?v=3">
   <script src="sprites.js?v=3" defer></script>
   <script src="audio.js?v=1" defer></script>
-  <script src="game.js?v=4" defer></script>
+  <script src="game.js?v=5" defer></script>
 </head>
 <body>
   <main class="shell">
@@ -26,6 +26,7 @@
         <div class="meters">
           <div><span>ВРЕМЯ</span><strong id="time">60</strong></div>
           <div><span>СЧЁТ</span><strong id="score">00</strong></div>
+          <div><span>РЕКОРД</span><strong id="high-score">00</strong></div>
         </div>
       </div>
       <div id="scene" class="scene" aria-label="Три городские остановки"></div>
@@ -39,7 +40,13 @@
       <p>Номер над пассажиром - это билет. Перетащи его в остановившийся автобус, маршрутку или троллейбус с таким же номером. Если нужного маршрута пока нет, оставь пассажира на остановке</p>
       <p>За правильную посадку +1, за попытку посадить пассажира в другой транспорт −1. Можно также нажать на пассажира и затем на транспорт. С клавиатуры используй Tab и Enter</p>
     </details>
-    <footer><span>Учебная мини-игра по методам оптимизации</span><a href="https://github.com/leonardoWer/itmo_mo_project-5sem__2026">Репозиторий</a></footer>
+    <footer>
+      <span>Учебная мини-игра по методам оптимизации</span>
+      <div class="footer-actions">
+        <a href="https://github.com/leonardoWer/itmo_mo_project-5sem__2026">Репозиторий</a>
+        <button id="reset-record" type="button" class="reset-btn" title="Сбросить рекорд">Сбросить рекорд</button>
+      </div>
+    </footer>
     <noscript>Для игры нужно включить JavaScript</noscript>
   </main>
 </body>

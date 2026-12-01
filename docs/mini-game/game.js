@@ -18,6 +18,17 @@
   let soundOn = false;
   let togglingSound = false;
 
+  let highScore = 0;
+  try {
+    highScore = parseInt(localStorage.getItem('lastFlightHighScore') || '0', 10);
+  } catch (e) {
+    console.warn('localStorage недоступен');
+  }
+  const highScoreEl = document.querySelector('#high-score');
+  if (highScoreEl) {
+    highScoreEl.textContent = String(highScore).padStart(2, '0');
+  }
+
   const stops = ['Парк', 'Площадь', 'Депо'].map((name, index) => {
     const row = document.createElement('section');
     row.className = 'stop';
@@ -198,8 +209,22 @@
       });
       start.hidden = false;
       start.textContent = 'Сыграть ещё ▶';
-      say(`Смена окончена · счёт: ${points}`);
-      return;
+      if (points > highScore) {
+        highScore = points;
+        try {
+          localStorage.setItem('lastFlightHighScore', String(highScore));
+        } catch (e) {
+          console.warn('Не удалось сохранить рекорд');
+        }
+        if (highScoreEl) {
+          highScoreEl.textContent = String(highScore).padStart(2, '0');
+        }
+        say(`🏆 Новый рекорд! Счёт: ${points}`, 'good');
+      } else {
+        say(`Смена окончена · счёт: ${points}`);
+      }
+      
+      return; 
     }
     for (const stop of stops) {
       if (now < stop.next) continue;
@@ -288,4 +313,22 @@
 
   addPassenger(stops[0], 24, 0);
   addVehicle(stops[0], 24, 0, 0, true);
+
+  const resetBtn = document.querySelector('#reset-record');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      if (confirm('Вы уверены, что хотите сбросить рекорд?')) {
+        try {
+          localStorage.removeItem('lastFlightHighScore');
+          highScore = 0;
+          if (highScoreEl) {
+            highScoreEl.textContent = '00';
+          }
+          say('Рекорд сброшен');
+        } catch (e) {
+          console.warn('Не удалось сбросить рекорд');
+        }
+      }
+    });
+  }
 })();

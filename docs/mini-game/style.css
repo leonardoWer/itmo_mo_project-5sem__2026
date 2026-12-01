@@ -140,6 +140,11 @@ h1 { margin: 0; font: 900 clamp(2.2rem, 7vw, 4.7rem)/.97 Arial, sans-serif; lett
 .help summary { width: max-content; color: var(--cream); cursor: pointer }
 .help p { margin: 6px 0 0; max-width: 76ch }
 footer { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0 15px; color: var(--muted); font-size: .82rem }
+.footer-actions {display: flex;align-items: center; gap: 12px;}
+.reset-btn {background: transparent;border: 1px solid var(--slate);color: var(--muted);font-family: Consolas, monospace; font-size: 0.75rem;padding: 4px 10px;border-radius: 4px;cursor: pointer;transition: all 0.2s ease;white-space: nowrap;}
+.reset-btn:hover,
+.reset-btn:focus-visible { border-color: var(--pink); color: var(--pink); background: rgba(255, 154, 137, 0.1);}
+
 @media (max-width: 610px) {
   .shell { width: calc(100% - 14px); margin-top: 7px }
   .masthead { min-height: 117px }
@@ -166,5 +171,8 @@ footer { display: flex; justify-content: space-between; gap: 12px; padding: 2px 
   .board-footer { padding: 7px 8px }
   #status { font-size: .78rem }
   .start { font-size: .84rem; padding: 6px }
+  footer {flex-wrap: wrap;gap: 8px; }
+  .footer-actions { width: 100%; justify-content: flex-end; margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--slate); }
+  .reset-btn { font-size: 0.7rem; padding: 4px 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .vehicle, .passenger img { animation-duration: 1ms!important } }
