@@ -180,6 +180,9 @@
     mode.textContent = 'Смена идёт';
     message('Сравни билет и номер остановившегося автобуса');
     shift.trips.forEach((trip, index) => showLane(lanes[index], trip));
+    if (window.matchMedia('(max-width: 680px)').matches) {
+      document.querySelector('.console').scrollIntoView({ block: 'start' });
+    }
     requestAnimationFrame(tick);
   });
 
