@@ -3,32 +3,50 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101b2c">
+  <meta name="theme-color" content="#e9eeec">
   <title>Последний рейс</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="game.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=2">
+  <script src="game.js?v=2" defer></script>
 </head>
 <body>
   <main class="shell">
     <header class="top">
-      <span class="brand"><span aria-hidden="true">▰</span> Ночная смена</span>
+      <span class="brand"><i aria-hidden="true"></i> Ночная смена <span>Городской транспорт</span></span>
       <button id="sound" class="quiet" type="button" aria-pressed="false">Звук выключен</button>
     </header>
     <section class="intro">
-      <p class="eyebrow">Мини-игра · 60 секунд</p>
-      <h1>Последний рейс</h1>
-      <p>Открой двери, когда номер автобуса совпадёт с номером на билете пассажира</p>
-    </section>
-    <section class="console" aria-label="Табло диспетчера">
-      <div class="scoreboard">
-        <div><span>Время</span><strong id="time">60 <small>сек</small></strong></div>
-        <div><span>Счёт</span><strong id="score">0</strong></div>
-        <button id="start" type="button" class="primary">Начать смену</button>
+      <div>
+        <h1>Последний рейс</h1>
+        <p>Пассажиры ждут на трёх остановках. За 60 секунд отправь как можно больше людей на нужных автобусах</p>
       </div>
-      <div class="stops" id="stops" aria-label="Остановки"></div>
-      <p id="status" role="status">Нажимай 1–3 на клавиатуре или кнопки на остановках</p>
     </section>
-    <footer><span>Проект по методам оптимизации</span><a href="https://github.com/leonardoWer/itmo_mo_project-5sem__2026">Репозиторий</a></footer>
+    <section class="instructions" aria-labelledby="how">
+      <div class="rule">
+        <h2 id="how">Как играть</h2>
+        <ol>
+          <li>Посмотри номер на билете пассажира</li>
+          <li>Дождись остановки автобуса и сравни номера</li>
+          <li>Совпали - нажми «Открыть двери». Разные - подожди следующий автобус</li>
+        </ol>
+      </div>
+      <div class="examples" aria-label="Примеры">
+        <p><span class="nums"><b>24</b> = <b>24</b></span> <strong>Открывай</strong> <span>+1 за посадку</span></p>
+        <p><span class="nums"><b>24</b> ≠ <b>37</b></span> <strong>Подожди</strong> <span>−1 за ошибку или пропущенный нужный рейс</span></p>
+      </div>
+    </section>
+    <section class="console" aria-labelledby="board">
+      <div class="scoreboard">
+        <div class="board-title"><h2 id="board">Табло остановок</h2><p id="mode">Тренировка без таймера</p></div>
+        <div class="metric"><span>Время, сек</span><strong id="time">60</strong></div>
+        <div class="metric"><span>Счёт</span><strong id="score">0</strong></div>
+        <button id="start" type="button" class="primary">Начать игру</button>
+      </div>
+      <p class="controls">Клавиши <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> или кнопки на остановках</p>
+      <p id="status" role="status">Для пробного хода открой двери на остановке № 1. Билет и автобус под номером 24</p>
+      <div id="stops" aria-label="Остановки"></div>
+      <noscript>Для игры нужно включить JavaScript</noscript>
+    </section>
+    <footer><span>Учебная мини-игра по методам оптимизации</span><a href="https://github.com/leonardoWer/itmo_mo_project-5sem__2026">Репозиторий</a></footer>
   </main>
 </body>
 </html>

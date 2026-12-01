@@ -11,21 +11,28 @@
   let audio = null;
   let soundOn = false;
 
-  const lanes = [0, 1, 2].map((index) => {
+  const mode = document.querySelector('#mode');
+  const stopNames = ['Парк', 'Площадь', 'Депо'];
+  let practicing = true;
+
+  const lanes = stopNames.map((name, index) => {
     const card = document.createElement('article');
     card.className = 'stop';
-    card.innerHTML = `<h2>Остановка ${index + 1}</h2>
-      <div class="ticket"><span>Билет №</span><strong>–</strong></div>
-      <div class="platform"><div class="bus" data-state="empty">–</div><p>Ожидание</p></div>
-      <button class="door" type="button" aria-label="Открыть двери на остановке ${index + 1}" disabled><kbd>${index + 1}</kbd> Открыть</button>`;
+    card.innerHTML = `<h3><span>${index + 1}</span> ${name}</h3>
+      <div class="ticket">Билет пассажира <strong>–</strong></div>
+      <div><div class="track"><div class="bus" hidden aria-hidden="true"><strong>–</strong></div></div><p class="notice">Ожидает старта</p></div>
+      <button class="door" type="button" aria-label="Открыть двери на остановке ${index + 1}, ${name}" disabled>Открыть двери</button>`;
     stops.append(card);
     const button = card.querySelector('button');
     button.addEventListener('click', () => openDoor(index));
     return {
+      card,
       button,
-      ticket: card.querySelector('strong'),
+      ticket: card.querySelector('.ticket strong'),
+      track: card.querySelector('.track'),
       bus: card.querySelector('.bus'),
-      notice: card.querySelector('.platform p'),
+      number: card.querySelector('.bus strong'),
+      notice: card.querySelector('.notice'),
     };
   });
 
@@ -58,44 +65,68 @@
     playTone(delta > 0);
   }
 
-  function showLane(lane, trip) {
-    lane.ticket.textContent = trip.target;
-    lane.bus.textContent = trip.route ?? '–';
-    lane.bus.dataset.state = trip.route === null ? 'empty' : trip.route === trip.target ? 'match' : 'wrong';
-    lane.notice.textContent = trip.route === null ? 'Ожидание' : trip.route === trip.target ? 'Нужный рейс' : 'Другой рейс';
-    lane.button.disabled = trip.route === null;
+  function showLane(lane, trip, idleNotice = 'Ждём автобус') {
+    lane.ticket.textContent = trip.target ?? '–';
+    lane.track.dataset.phase = trip.phase;
+    lane.number.textContent = trip.route ?? '–';
+    lane.bus.hidden = trip.route === null;
+    lane.button.disabled = trip.phase !== 'stopped';
+    lane.card.dataset.tone = '';
+
+    switch (trip.phase) {
+      case 'arriving':
+        lane.notice.textContent = `Подъезжает автобус № ${trip.route}`;
+        break;
+      case 'stopped': {
+        const match = trip.route === trip.target;
+        lane.card.dataset.tone = match ? 'good' : 'bad';
+        lane.notice.textContent = match ? `№ ${trip.route} · открой двери` : `№ ${trip.route} · подожди`;
+        break;
+      }
+      case 'departing':
+        lane.notice.textContent = `Автобус № ${trip.route} уезжает`;
+        break;
+      default:
+        lane.notice.textContent = idleNotice;
+    }
   }
 
-  function removeBus(index, at, boarding) {
-    const trip = shift.trips[index];
-    if (boarding) trip.target = pick(routes);
-    trip.route = null;
-    trip.next = at + 470 + Math.random() * 450;
-    showLane(lanes[index], trip);
+  function depart(trip, at) {
+    trip.phase = 'departing';
+    trip.next = at + 270;
   }
 
   function openDoor(index) {
+    if (practicing) {
+      if (index !== 0) return;
+      practicing = false;
+      showLane(lanes[0], { target: null, route: null, phase: 'waiting' }, 'Тренировка пройдена');
+      mode.textContent = 'Готовность к старту';
+      message('Верно: билет и автобус № 24. Нажми «Начать игру», чтобы запустить таймер', 'good');
+      start.focus();
+      return;
+    }
     const at = performance.now();
     const trip = shift?.trips[index];
-    if (!trip || at >= shift.end || trip.route === null || at >= trip.next) return;
+    if (!trip || at >= shift.end || trip.phase !== 'stopped' || at >= trip.next) return;
     const match = trip.route === trip.target;
-    mark(match ? 1 : -1, match ? 'Пассажир сел в свой автобус · +1' : 'У пассажира другой маршрут · −1');
-    removeBus(index, at, match);
+    mark(match ? 1 : -1, match
+      ? `№ ${index + 1}: пассажир сел в автобус № ${trip.route} · +1`
+      : `№ ${index + 1}: нужен автобус № ${trip.target}, приехал № ${trip.route} · −1`);
+    trip.boarded = match;
+    depart(trip, at);
+    showLane(lanes[index], trip);
   }
 
   function tick(at) {
     if (!shift) return;
     const left = Math.max(0, shift.end - at);
-    time.firstChild.nodeValue = `${Math.ceil(left / 1000)} `;
+    time.textContent = Math.ceil(left / 1000);
     if (left === 0) {
-      lanes.forEach((lane) => {
-        lane.button.disabled = true;
-        lane.bus.textContent = '–';
-        lane.bus.dataset.state = 'empty';
-        lane.notice.textContent = 'Смена окончена';
-      });
+      lanes.forEach((lane) => showLane(lane, { target: null, route: null, phase: 'waiting' }, 'Смена окончена'));
       start.disabled = false;
       start.textContent = 'Сыграть ещё';
+      mode.textContent = 'Смена окончена';
       message(`Смена окончена. Твой счёт: ${shift.points}`);
       shift = null;
       return;
@@ -103,13 +134,28 @@
 
     shift.trips.forEach((trip, index) => {
       if (at < trip.next) return;
-      if (trip.route !== null) {
-        if (trip.route === trip.target) mark(-1, `Остановка ${index + 1}: нужный рейс ушёл · −1`);
-        removeBus(index, at, false);
-        return;
+      switch (trip.phase) {
+        case 'waiting':
+          trip.route = Math.random() < 0.62 ? trip.target : pick(routes.filter((route) => route !== trip.target));
+          trip.phase = 'arriving';
+          trip.next = at + 310;
+          break;
+        case 'arriving':
+          trip.phase = 'stopped';
+          trip.next = at + 1400 + (left / duration) * 1450;
+          break;
+        case 'stopped':
+          if (trip.route === trip.target) mark(-1, `№ ${index + 1}: нужный автобус № ${trip.route} ушёл · −1`);
+          depart(trip, at);
+          break;
+        case 'departing':
+          if (trip.boarded) trip.target = pick(routes);
+          trip.route = null;
+          trip.boarded = false;
+          trip.phase = 'waiting';
+          trip.next = at + 520 + Math.random() * 480;
+          break;
       }
-      trip.route = Math.random() < 0.58 ? trip.target : pick(routes.filter((route) => route !== trip.target));
-      trip.next = at + 1050 + (left / duration) * 1450;
       showLane(lanes[index], trip);
     });
 
@@ -118,19 +164,26 @@
 
   start.addEventListener('click', () => {
     if (shift) return;
+    practicing = false;
     const at = performance.now();
     shift = {
       end: at + duration,
       points: 0,
-      trips: lanes.map((_, index) => ({ target: pick(routes), route: null, next: at + 350 + index * 480 })),
+      trips: lanes.map((_, index) => ({
+        target: pick(routes), route: null, phase: 'waiting', next: at + 320 + index * 510,
+      })),
     };
+    time.textContent = '60';
     score.textContent = '0';
-    start.textContent = 'Смена идёт';
+    start.textContent = 'Игра идёт';
     start.disabled = true;
-    message('Следи за билетами и автобусами на трёх остановках');
+    mode.textContent = 'Смена идёт';
+    message('Сравни билет и номер остановившегося автобуса');
     shift.trips.forEach((trip, index) => showLane(lanes[index], trip));
     requestAnimationFrame(tick);
   });
+
+  showLane(lanes[0], { target: 24, route: 24, phase: 'stopped' });
 
   sound.addEventListener('click', async () => {
     if (soundOn) {
