@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b2c">
+  <title>Последний рейс</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <span class="brand"><span aria-hidden="true">▰</span> Ночная смена</span>
+      <button id="sound" class="quiet" type="button" aria-pressed="false">Звук выключен</button>
+    </header>
+    <section class="intro">
+      <p class="eyebrow">Мини-игра · 60 секунд</p>
+      <h1>Последний рейс</h1>
+      <p>Открой двери, когда номер автобуса совпадёт с номером на билете пассажира</p>
+    </section>
+    <section class="console" aria-label="Табло диспетчера">
+      <div class="scoreboard">
+        <div><span>Время</span><strong id="time">60 <small>сек</small></strong></div>
+        <div><span>Счёт</span><strong id="score">0</strong></div>
+        <button id="start" type="button" class="primary">Начать смену</button>
+      </div>
+      <div class="stops" id="stops" aria-label="Остановки"></div>
+      <p id="status" role="status">Нажимай 1–3 на клавиатуре или кнопки на остановках</p>
+    </section>
+    <footer><span>Проект по методам оптимизации</span><a href="https://github.com/leonardoWer/itmo_mo_project-5sem__2026">Репозиторий</a></footer>
+  </main>
+</body>
+</html>
