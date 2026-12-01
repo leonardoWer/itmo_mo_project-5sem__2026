@@ -14,8 +14,9 @@
   let suppressClickUntil = 0;
   let deadline = 0;
   let points = 0;
-  let audio = null;
+  const audio = window.transitAudio;
   let soundOn = false;
+  let togglingSound = false;
 
   const stops = ['Парк', 'Площадь', 'Депо'].map((name, index) => {
     const row = document.createElement('section');
@@ -39,18 +40,6 @@
   function say(text, tone = '') {
     status.dataset.tone = tone;
     status.textContent = text;
-  }
-
-  function beep(success) {
-    if (!soundOn || audio?.state !== 'running') return;
-    const oscillator = audio.createOscillator(), gain = audio.createGain(), now = audio.currentTime;
-    oscillator.type = 'triangle';
-    oscillator.frequency.value = success ? 620 : 210;
-    gain.gain.setValueAtTime(0.06, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-    oscillator.connect(gain).connect(audio.destination);
-    oscillator.start();
-    oscillator.stop(now + 0.15);
   }
 
   function addPassenger(stop, route, kind) {
@@ -79,12 +68,15 @@
     button.disabled = !practice;
     button.setAttribute('aria-label', `${name}, маршрут ${route}`);
     button.innerHTML = `<img src="${src}" alt="" draggable="false"><span class="route">${route}</span>`;
-    const vehicle = { route, button, phase: practice ? 'stopped' : 'arriving' };
+    const vehicle = { route, kind, button, phase: practice ? 'stopped' : 'arriving' };
     button.addEventListener('click', () => {
       if (selected) board(selected, vehicle);
       else say(`Сначала выбери пассажира с билетом ${route}`);
     });
-    if (!practice) button.classList.add('arriving');
+    if (!practice) {
+      button.classList.add('arriving');
+      audio?.traffic(kind, false);
+    }
     stop.vehicle = vehicle;
     stop.next = practice ? Infinity : now + 360;
     stop.roadLabel.hidden = true;
@@ -114,7 +106,7 @@
   function updateScore(delta) {
     points += delta;
     score.textContent = points < 0 ? `−${-points}` : String(points).padStart(2, '0');
-    beep(delta > 0);
+    audio?.boarding(delta > 0);
   }
 
   function board(passenger, vehicle) {
@@ -227,6 +219,7 @@
         vehicle.phase = 'leaving';
         vehicle.button.disabled = true;
         vehicle.button.classList.add('leaving');
+        audio?.traffic(vehicle.kind, true);
         stop.next = now + 310;
         refreshTargets();
       } else {
@@ -273,15 +266,19 @@
   });
 
   sound.addEventListener('click', async () => {
-    if (soundOn) soundOn = false;
-    else {
-      try {
-        audio ??= new AudioContext();
-        await audio.resume();
-        soundOn = true;
-      } catch {
-        say('Звук недоступен в этом браузере');
-      }
+    if (togglingSound) return;
+    if (!audio) {
+      say('Звук недоступен в этом браузере');
+      return;
+    }
+    togglingSound = true;
+    try {
+      await audio.setEnabled(!soundOn);
+      soundOn = !soundOn;
+    } catch {
+      say('Звук недоступен в этом браузере');
+    } finally {
+      togglingSound = false;
     }
     const label = soundOn ? 'Выключить звук' : 'Включить звук';
     sound.setAttribute('aria-pressed', String(soundOn));
