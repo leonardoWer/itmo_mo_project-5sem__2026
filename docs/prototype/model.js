@@ -1,10 +1,24 @@
+const BUS_DEFAULTS = {
+  INITIAL_CHARGE: 12,
+  CAPACITY: 42,
+  EFFICIENCY: 1,
+};
+
+
 (() => {
   const routes = {
     A: { id: 'A', number: '24', destination: 'Вокзал', icon: '◆', color: 'mint' },
     B: { id: 'B', number: '61', destination: 'Рынок', icon: '●', color: 'amber' },
   };
   const makeBus = (id, need, departure, maxPower) => ({
-    ...routes[id], need, departure, maxPower, arrival: 0, initial: 12, capacity: 42, efficiency: 1,
+    ...routes[id], 
+    need, 
+    departure, 
+    maxPower, 
+    arrival: 0, 
+    initial: BUS_DEFAULTS.INITIAL_CHARGE,
+    capacity: BUS_DEFAULTS.CAPACITY,
+    efficiency: BUS_DEFAULTS.EFFICIENCY,
   });
   const levels = [
     {
