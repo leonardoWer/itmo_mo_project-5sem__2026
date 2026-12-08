@@ -51,6 +51,25 @@ class OptimizationTests(unittest.TestCase):
             depot, (frozenset({0, 1}),) + result.schedule[1:], powers
         )))
 
+        # При раннем B выгодно зарядить A заранее, при позднем B — подождать.
+        # Диспетчер в первом интервале ещё не знает, какой случай реализуется.
+        data = {
+            "slot_hours": 1, "posts": 2, "tariffs": [3, 1, 6], "station_limits": [10, 10, 10],
+            "buses": [
+                {"id": bus, "departure": departure, "max_power": 10, "initial_energy": 0,
+                 "target_energy": 10, "capacity": 10, "efficiency": 1}
+                for bus, departure in (("A", 3), ("B", 4))
+            ],
+            "scenarios": [
+                {"id": "early", "probability": 0.5, "arrivals": {"A": 1, "B": 2}},
+                {"id": "late", "probability": 0.5, "arrivals": {"A": 1, "B": 3}},
+            ],
+        }
+        reservation = (frozenset({0}), frozenset({0, 1}), frozenset({1}))
+        plan = evaluate(load_depot(data), reservation, "expected").plan
+        self.assertAlmostEqual(plan.expected, 65)
+        self.assertEqual(plan.powers[0][0], plan.powers[1][0])
+
     def test_annealing_reproducibility_and_exact_comparison(self):
         depot = load_depot(fixture("delays"))
         settings = Settings(iterations=350)
