@@ -370,6 +370,12 @@
         : state.plan[0].some(Boolean) ? `Рейсу 24 не хватает ${deficit} кВт·ч. Проверь мощность на посту.`
         : 'Перетащи автобус 24 на зарядный пост.';
     }
+    else if (planning && level.id === 'intro') {
+      const { deficit } = forecast.departures[0];
+      message = !deficit ? 'Автобус готов к выезду. Нажми на пульт у ворот, чтобы начать смену.'
+        : state.plan[0].some(Boolean) ? `Рейсу 24 не хватает ${deficit} кВт·ч. Проверь ползунок мощности на посту.`
+        : 'Перетащи автобус 24 на зарядный пост (или нажми на автобус, а затем на пост).'; // <-- Уточнили инструкцию
+    }
     else if (planning && forecast.cost <= level.budget && readyCount(forecast) === level.buses.length) message = 'План готов. Открой ворота.';
     else if (planning && level.id === 'grid') message = 'Открой пост. Перенеси зарядку на дешёвый час.';
     else if (planning) message = 'Перетащи автобус на пост, чтобы занять свободный час.';
