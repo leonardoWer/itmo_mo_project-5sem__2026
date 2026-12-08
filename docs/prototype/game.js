@@ -8,8 +8,10 @@
   const lessons = DepotTutorial;
   const segment = [[0, 0], [8, 0], [8, 12]];
   const turnSeconds = 24;
+  const chargeDuration = 2200;
   let state;
   let tick;
+  let chargeFrame;
   let gesture;
   let lesson = null;
   let draggedPointer = false;
@@ -32,6 +34,7 @@
 
   function showMenu(focus = true) {
     clearInterval(tick);
+    cancelAnimationFrame(chargeFrame);
     endGesture();
     lesson = null;
     scene.dataset.view = 'menu';
@@ -45,6 +48,7 @@
 
   function start(index = 0, returnFocus = false) {
     clearInterval(tick);
+    cancelAnimationFrame(chargeFrame);
     endGesture();
     const training = lesson !== null;
     const level = (training ? levels : campaign)[index];
@@ -89,11 +93,13 @@
     if (active) {
       const step = lessons[lesson];
       const guide = step.guide(state, forecast);
-      const focus = lesson === 4 ? guide.bus && findFocusable(`bus-${guide.bus}`) : findFocusable(step.target);
+      const target = lesson === 2 ? (state.time ? 'gate' : 'finish-hour') : step.target;
+      const focus = lesson === 4 ? guide.bus && findFocusable(`bus-${guide.bus}`) : findFocusable(target);
       if (focus) targets.add(focus);
       if (lesson === 0 || (lesson === 4 && guide.bus)) targets.add(findFocusable('post-0'));
-      if (lesson === 1 && !inspector.hidden) targets.add(findFocusable('bus-A'));
-      if (lesson >= 3) targets.add(scene.querySelector('.shift-readings'));
+      if ((lesson === 1 && !inspector.hidden) || lesson === 2) targets.add(fleet.querySelector('[data-id="A"]'));
+      if (lesson === 2 && state.phase === 'charging') targets.add(scene.querySelector('.post[data-post="0"]'));
+      if (lesson >= 2) targets.add(scene.querySelector('.shift-readings'));
       if (!inspector.hidden) targets.add(inspector);
       coach.dataset.step = lesson;
       coach.dataset.align = lesson === 4 && guide.bus === 'A' ? 'right' : '';
@@ -101,13 +107,16 @@
       byId('coach-count').textContent = `${lesson + 1} из ${lessons.length}`;
       if (byId('coach-title').textContent !== step.title) byId('coach-title').textContent = step.title;
       if (byId('coach-text').textContent !== guide.text) byId('coach-text').textContent = guide.text;
+      const task = byId('coach-task');
+      if (task.textContent !== (guide.task || '')) task.textContent = guide.task || '';
+      task.hidden = !guide.task;
       const next = byId('coach-next');
       next.hidden = !guide.next;
       next.textContent = guide.next || '';
     }
     for (const element of scene.querySelectorAll('.world-item, .shift-readings, #mission, #inspector')) {
       element.classList.toggle('coach-target', targets.has(element));
-      element.inert = active && (!targets.has(element) || (lesson === 1 && element.matches('.bus')));
+      element.inert = active && (!targets.has(element) || ((lesson === 1 || lesson === 2) && element.matches('.bus')));
     }
   }
 
@@ -115,15 +124,16 @@
     const { level, slot, time, phase, panel } = state;
     const forecast = evaluate(level, state.plan);
     const currentHour = Math.min(slot, level.tariffs.length - 1);
-    const issue = forecast.issues.find(item => item.slot === slot) || forecast.issues[0];
+    const issue = forecast.issues.find(item => item.slot === slot) || forecast.issues[0] || state.delivery?.issues[0];
     scene.dataset.phase = phase;
     scene.classList.toggle('dawn', time >= level.tariffs.length - 1);
     byId('mission').textContent = level.title;
+    byId('mission').disabled = phase === 'charging';
     byId('mission').setAttribute('aria-expanded', panel === 'mission');
     renderBoard(forecast, issue);
     const station = byId('station');
-    station.disabled = phase === 'briefing';
-    station.classList.toggle('is-error', forecast.loads[currentHour] > level.limits[currentHour]);
+    station.disabled = phase === 'briefing' || phase === 'charging';
+    station.classList.toggle('is-error', forecast.loads[currentHour] > level.limits[currentHour] || Boolean(state.delivery?.issues.length));
     station.setAttribute('aria-expanded', panel === 'station');
     renderFleet(forecast, currentHour);
     renderPosts(forecast, currentHour);
@@ -140,25 +150,53 @@
 
   function renderBoard(forecast, issue) {
     const { level, phase, time, slot } = state;
-    const training = phase === 'plan';
-    const displayedCost = training ? forecast.cost : forecast.costs[time];
-    byId('objective').textContent = training ? '' : level.objective;
-    byId('clock').textContent = hour(training ? slot : time);
+    const practice = lesson === 2;
+    const training = lesson !== null;
+    const charging = phase === 'charging';
+    const displayedCost = training && !practice ? forecast.cost : forecast.costs[time];
+    byId('objective').textContent = practice ? 'Пробный час зарядки' : training ? '' : level.objective;
+    byId('clock').textContent = hour(training && !practice ? slot : time);
     const balance = `${displayedCost} / ${level.budget}`;
+    byId('cost').setAttribute('aria-live', charging ? 'off' : 'polite');
     if (byId('cost').textContent !== balance) byId('cost').textContent = balance;
-    byId('cost-label').textContent = training ? 'План и бюджет · кредитов' : 'Потрачено / бюджет · кредитов';
+    byId('cost-label').textContent = training && !practice ? 'План и бюджет · кредитов' : 'Потрачено / бюджет · кредитов';
     byId('cost').classList.toggle('bad', displayedCost > level.budget);
-    byId('board-live').hidden = phase !== 'live';
-    if (phase !== 'live') {
-      byId('clock-label').textContent = 'Время в депо';
-      return;
-    }
+    const history = byId('trial-history');
+    history.hidden = lesson !== 4;
+    if (!history.hidden) history.textContent = `Ходы по стоимости ${state.history.slice(-5).join(' → ')}`;
+    const editing = phase === 'live' || (practice && time === 0 && !charging);
+    byId('board-live').hidden = !editing && !charging;
+    byId('clock-label').textContent = charging ? 'Этот час выполняется' : 'Время в депо';
+    if (!editing && !charging) return;
     const cost = forecast.costs[time + 1] - displayedCost;
-    byId('tariff').textContent = `Цена за единицу — ${formatCost(level.tariffs[time])}`;
-    byId('hour-preview').textContent = issue ? 'Зарядка под угрозой' : `За этот час +${cost}`;
+    const button = byId('finish-hour');
+    const bar = byId('turn-progress');
+    const progress = byId('charge-progress');
+    const booked = state.plan.some(row => row[time]);
+    const currentStep = charging ? 2 : booked ? 1 : 0;
+    [...byId('turn-steps').children].forEach((item, index) => {
+      if (index === currentStep) item.setAttribute('aria-current', 'step');
+      else item.removeAttribute('aria-current');
+      item.classList.toggle('complete', index < currentStep);
+    });
+    byId('tariff').textContent = `За единицу заряда — ${formatCost(level.tariffs[time])}`;
+    byId('hour-preview').textContent = issue ? 'Слишком большая нагрузка' : `Расход за час +${cost}`;
     byId('hour-preview').classList.toggle('bad', Boolean(issue) || displayedCost + cost > level.budget);
-    byId('finish-hour').textContent = time === level.tariffs.length - 1 ? 'Закончить смену' : 'Закончить час';
-    updateCountdown();
+    button.hidden = charging;
+    bar.hidden = practice && !charging;
+    progress.hidden = !charging;
+    if (charging) {
+      progress.textContent = state.delivery.issues.length ? 'Посты отключились из-за перегрузки' : cost ? 'Автобусы заряжаются…' : 'Час проходит без зарядки';
+      bar.max = 100;
+      bar.value = 0;
+      bar.setAttribute('aria-label', 'Ход зарядки');
+    } else {
+      button.textContent = issue ? 'Закончить час при перегрузке' : cost ? 'Зарядить сейчас' : 'Пропустить час';
+      button.classList.toggle('is-skip', !issue && !cost);
+      button.classList.toggle('is-warning', Boolean(issue));
+      bar.setAttribute('aria-label', 'Время на решение');
+      if (phase === 'live') updateCountdown();
+    }
   }
 
   function findFocusable(key) {
@@ -178,10 +216,14 @@
     const target = (anchor.querySelector('.prop-art, .bus-art') || anchor).getBoundingClientRect();
     const coachBox = coach.hidden ? null : coach.querySelector('.coach-card').getBoundingClientRect();
     const nearby = [...scene.querySelectorAll('.world-item:not([hidden]), .shift-readings')].filter(item => item !== anchor)
-      .map(item => ({
-        box: (item.querySelector('.prop-art, .bus-art') || item).getBoundingClientRect(),
-        weight: item.matches('.coach-target, .shift-readings, .is-error') ? 1 : .13,
-      }));
+      .flatMap(item => {
+        const art = item.querySelector('.prop-art, .bus-art') || item;
+        const meter = item.querySelector('.vehicle-meter');
+        const protectedArea = item.matches('.coach-target, .shift-readings, .is-error');
+        const boxes = [{ box: art.getBoundingClientRect(), weight: protectedArea ? 1 : .3 }];
+        if (meter) boxes.push({ box: meter.getBoundingClientRect(), weight: protectedArea ? 2 : 1 });
+        return boxes;
+      });
     const width = inspector.offsetWidth;
     const height = inspector.offsetHeight;
     const centerX = (target.left + target.right) / 2;
@@ -195,6 +237,10 @@
       ['left', target.left - gap - width, centerY - height / 2],
       ['below', centerX - width / 2, target.bottom + gap],
       ['above', centerX - width / 2, target.top - gap - height],
+      ['above', centerX - width * .83, target.top - gap - height],
+      ['above', centerX - width * .17, target.top - gap - height],
+      ['left', target.left - gap - width, centerY - height * .82],
+      ['right', target.right + gap, centerY - height * .82],
     ].map(([side, left, top]) => {
       const x = clamp(left, Math.max(12, bounds.left + 12), Math.min(innerWidth, bounds.right) - width - 12);
       const y = clamp(top, Math.max(12, bounds.top + 12), Math.min(innerHeight, bounds.bottom) - height - 12);
@@ -225,8 +271,11 @@
         button.setAttribute('aria-controls', inspector.id);
         const art = level.id === 'anneal' && bus.id === 'A' ? 'lavender' : bus.color;
         button.innerHTML = `<span class="bus-art ${art}" aria-hidden="true"></span>
-          <span class="route-label">${icon(bus)} ${bus.number} <span class="battery" aria-hidden="true"><b></b><i></i></span>
-          <span class="route-charge" aria-hidden="true"></span></span>`;
+          <span class="vehicle-meter" aria-hidden="true">
+            <span class="vehicle-caption"><strong>${icon(bus)} Рейс ${bus.number}</strong><span>Выезд ${hour(bus.departure)}</span></span>
+            <span class="vehicle-row"><span class="battery"><b></b><i></i></span><span class="route-charge"></span></span>
+            <span class="charge-caption"></span>
+          </span>`;
         fleet.append(button);
       }
       const post = plan.findIndex(row => row[at]?.id === bus.id);
@@ -234,21 +283,34 @@
       const departing = phase !== 'plan' && !deficit && time === bus.departure;
       const departed = phase !== 'plan' && !deficit && time > bus.departure;
       const current = forecast.energy[bus.id][time];
-      const shown = phase === 'plan' ? charge : current;
+      const forecastOnly = phase === 'plan' && lesson >= 3;
+      const shown = forecastOnly ? charge : current;
       const target = bus.initial + bus.need;
-      const charging = phase === 'live' && post >= 0 && plan[post][at].power > 0;
-      const planned = charging && !forecast.issues.some(issue => issue.slot === time) ? forecast.energy[bus.id][time + 1] : shown;
-      button.querySelector('.route-charge').textContent = `${shown}/${target}`;
-      button.style.setProperty('--charge', Math.min(100, 100 * shown / target) + '%');
-      button.style.setProperty('--expected', Math.min(100, 100 * planned / target) + '%');
+      const setting = (phase === 'live' || phase === 'plan' && lesson < 3) && post >= 0 && plan[post][at].power > 0;
+      const charging = phase === 'charging' && forecast.energy[bus.id][time + 1] > current;
+      const planned = (charging || setting) && !forecast.issues.some(issue => issue.slot === time) ? forecast.energy[bus.id][time + 1] : shown;
+      paintCharge(button, shown, planned, target);
+      button.querySelector('.charge-caption').textContent = charging ? 'Заряжается'
+        : shown >= target ? 'Заряжен'
+          : planned > shown ? `После зарядки ${planned} из ${target}`
+            : time >= bus.departure ? 'Не хватило заряда' : '';
       button.classList.toggle('is-docked', post >= 0 && !departing);
-      button.classList.toggle('is-charging', charging && planned > shown);
+      button.classList.toggle('is-charging', charging);
+      button.classList.toggle('is-full', shown >= target);
       button.classList.toggle('leaving', departing);
       button.hidden = departed || (phase !== 'plan' && time < bus.arrival);
       button.disabled = !canEdit() || (phase === 'live' && time >= bus.departure);
       button.setAttribute('aria-pressed', String(selected === bus.id));
       button.setAttribute('aria-label', `Рейс ${bus.number}, ${bus.destination}, заряд ${shown} из ${target}, выезд в ${hour(bus.departure)}`);
     }
+  }
+
+  function paintCharge(button, current, planned, target) {
+    const number = button.querySelector('.route-charge');
+    const reading = `${Math.floor(current)} / ${target}`;
+    if (number.textContent !== reading) number.textContent = reading;
+    button.style.setProperty('--charge', Math.min(100, 100 * current / target) + '%');
+    button.style.setProperty('--expected', Math.min(100, 100 * planned / target) + '%');
   }
 
   function suggestedDrop(post, id, wanted = state.slot) {
@@ -267,13 +329,14 @@
     const { level, plan, phase, panel, post } = state;
     byId('posts').innerHTML = plan.map((row, index) => {
       const current = row[at];
-      const issue = forecast.issues.some(item => item.posts.includes(index) && item.slot === at);
-      const classes = ['prop post world-item', current ? 'is-on' : '', issue ? 'is-error' : ''];
+      const issue = [...forecast.issues, ...(state.delivery?.issues || [])].some(item => item.posts.includes(index) && item.slot === at);
+      const delivering = phase === 'charging' && current?.power > 0;
+      const classes = ['prop post world-item', current ? 'is-on' : '', issue ? 'is-error' : '', delivering ? 'is-delivering' : ''];
       const bus = state.bus || gesture?.id;
       if (canEdit() && bus && suggestedDrop(index, bus) >= 0) classes.push('can-drop');
       return `<button class="${classes.join(' ')}" type="button" data-action="post" data-post="${index}" data-focus="post-${index}"
-        aria-controls="inspector" aria-expanded="${panel === 'post' && post === index}" ${phase === 'briefing' ? 'disabled' : ''}>
-        <span class="prop-art" aria-hidden="true"></span><span class="prop-label"><i aria-hidden="true"></i> Пост ${index + 1}</span></button>`;
+        aria-controls="inspector" aria-expanded="${panel === 'post' && post === index}" ${!canEdit() ? 'disabled' : ''}>
+        <span class="prop-art" aria-hidden="true"></span><span class="prop-label"><i aria-hidden="true"></i> Пост ${index + 1}${current && phase === 'live' ? ' · Настроить' : ''}</span></button>`;
     }).join('');
   }
 
@@ -281,6 +344,7 @@
     const { phase, time, panel } = state;
     const gate = byId('gate');
     const unsafe = forecast.issues.some(issue => issue.slot === state.slot);
+    gate.disabled = phase === 'charging';
     gate.classList.toggle('is-ready', phase === 'briefing');
     gate.classList.toggle('is-error', canEdit() && unsafe);
     gate.classList.toggle('needs-charge', phase === 'plan' && !unsafe);
@@ -309,14 +373,16 @@
     else if (planning && forecast.cost <= level.budget && readyCount(forecast) === level.buses.length) message = 'План готов. Открой ворота.';
     else if (planning && level.id === 'grid') message = 'Открой пост. Перенеси зарядку на дешёвый час.';
     else if (planning) message = 'Перетащи автобус на пост, чтобы занять свободный час.';
-    else if (phase === 'briefing') message = 'Нажми «Начать смену» у ворот. Затем решай, кого заряжать в каждый час.';
+    else if (phase === 'briefing') message = 'Нажми «Начать смену» у ворот. Дальше табло покажет шаги каждого часа.';
+    else if (phase === 'charging') message = state.delivery.issues.length ? 'Посты не выдержали нагрузку. В этот час заряд не прибавится.'
+      : forecast.loads[time] ? 'Сейчас заряд и расход растут. После этого начнётся новый час.' : 'Автобусы ждут. Расход остаётся прежним.';
     else if (phase === 'live') {
       const cost = forecast.costs[time + 1];
       if (issue) message = 'Слишком большая нагрузка. Уменьши заряд на одном из постов, пока час не закончился.';
       else if (state.feedback || state.lastEvent) message = state.feedback || state.lastEvent;
       else if (bus) message = 'Поставь автобус на подсвеченный пост.';
       else if (cost > level.budget) message = 'Эта зарядка выведет смену за бюджет. Уменьши заряд или дождись более низкой цены.';
-      else if (forecast.loads[time]) message = 'Заряд и расход изменятся в конце часа. Можно закончить час вручную на табло.';
+      else if (forecast.loads[time]) message = 'Проверь заряд на стойке. Когда всё готово, нажми «Зарядить сейчас».';
       else if (level.tariffs[time] > Math.min(...level.tariffs.slice(time))) message = 'Сейчас дорогой час. Поставь автобус на пост или подожди более низкую цену.';
       else message = 'Перетащи автобус на пост. Если он уже на посту, нажми на стойку и задай заряд.';
     }
@@ -386,6 +452,17 @@
     return null;
   }
 
+  function powerControl(amount, maximum) {
+    return `<div class="power-control">
+      <div class="power-heading"><label for="power">Сколько добавить за час</label><output id="power-readout" for="power">+${amount}</output></div>
+      <div class="power-row">
+        <button type="button" class="dial power-step" data-action="adjust" data-amount="-1" aria-label="Уменьшить заряд на 1">−</button>
+        <input type="range" id="power" min="0" max="${maximum}" step="1" value="${amount}">
+        <button type="button" class="dial power-step" data-action="adjust" data-amount="1" aria-label="Увеличить заряд на 1">+</button>
+      </div>
+    </div>`;
+  }
+
   function renderPostDetail(forecast) {
     const { level, plan, post, slot, phase, bus: selected, lastIncrease } = state;
     const anneal = level.id === 'anneal';
@@ -397,11 +474,7 @@
       const current = forecast.energy[bus.id][state.time];
       const maximum = Math.min(bus.maxPower, Math.max(0, bus.initial + bus.need - current));
       return panelMarkup(`Пост ${post + 1} · рейс ${bus.number}`, `<p>Сейчас заряд ${current} из ${bus.initial + bus.need} · выезд в ${hour(bus.departure)}</p>
-        <div class="power-row">
-          <label for="power">Заряд за час</label>
-          <input type="range" id="power" min="0" max="${maximum}" step="1" value="${booking.power}">
-          <output id="power-readout" for="power">${booking.power}</output>
-        </div>
+        ${powerControl(booking.power, maximum)}
         <p class="post-status" id="post-status" role="status"></p>
         <button type="button" class="text-button" data-action="remove">Освободить пост</button>`);
     }
@@ -418,9 +491,7 @@
     }).join('');
     const linked = booking && linkedReservation(post, slot, bus);
     const power = phase === 'plan' && booking && !anneal
-      ? `<div class="power-row"><label for="power">Мощность</label>
-        <input type="range" id="power" min="0" max="${linked ? Math.min(bus.maxPower, bus.need) : bus.maxPower}" step="1" value="${booking.power}">
-        <output id="power-readout" for="power">${booking.power} кВт</output></div>
+      ? `${powerControl(booking.power, linked ? Math.min(bus.maxPower, bus.need) : bus.maxPower)}
         ${linked ? `<p class="meta power-note">Перенос зарядки из ${hour(linked.paidSlot)} в ${hour(slot)}</p>` : ''}
         ${lesson === null ? '<button type="button" class="text-button" data-action="remove">Снять бронь</button>' : ''}` : '';
     const annealHint = lastIncrease > 0
@@ -450,9 +521,11 @@
       const load = forecast.loads[slot];
       const limit = level.limits[slot];
       const overBudget = forecast.costs[slot + 1] > level.budget;
-      const message = issue ? `! Сеть выдержит ${limit}, посты просят ${load}. Если не убавить заряд, посты отключатся.`
+      const after = forecast.energy[departure.bus.id][slot + 1];
+      const target = departure.bus.initial + departure.bus.need;
+      const message = issue ? `! Сеть выдержит ${limit}, посты просят ${load}. Убавь заряд, чтобы посты не отключились.`
         : !booking.power ? 'Этот пост пока не заряжает.'
-        : `${overBudget ? '△ Сверх бюджета. ' : ''}В конце часа заряд +${booking.power}, расход +${formatCost(cost)}.`;
+        : `${overBudget ? '△ Сверх бюджета. ' : ''}После зарядки ${after} из ${target}. Расход +${formatCost(cost)}.`;
       if (status.textContent !== message) status.textContent = message;
       status.dataset.tone = issue ? 'bad' : overBudget ? 'warn' : booking.power ? 'good' : 'muted';
       return;
@@ -556,7 +629,7 @@
     state.bus = null;
     state.feedback = '';
     state.lastEvent = '';
-    state.panel = level.id === 'anneal' || state.phase === 'live' ? 'post' : null;
+    state.panel = state.phase === 'live' ? 'post' : null;
     if (state.panel) state.panelTrigger = `post-${post}`;
     if (lesson === 0) lesson = 1;
     return true;
@@ -589,18 +662,55 @@
   }
 
   function advanceHour() {
-    if (state.phase !== 'live') return;
+    const practice = lesson === 2 && state.phase === 'plan' && state.time === 0;
+    if (state.phase !== 'live' && !practice) return;
     clearInterval(tick);
     const closing = state.time;
     const { next, issues, spent } = settleHour(state.level, state.plan, closing);
     const forecast = evaluate(state.level, state.plan);
+    const hadGesture = Boolean(gesture?.ghost);
+    endGesture();
+    if (hadGesture) draggedPointer = true;
+    const delivery = { practice, next, issues, spent, forecast, panel: state.panel, returnFocus: document.activeElement?.id };
+    state.delivery = delivery;
+    state.phase = 'charging';
+    state.panel = null;
+    state.bus = null;
+    render('charge-progress');
+    const started = performance.now();
+    const previous = forecast.costs[closing];
+    const duration = spent > previous ? chargeDuration : 720;
+    const buses = state.level.buses.map(bus => ({
+      button: findFocusable(`bus-${bus.id}`) || fleet.querySelector(`[data-id="${bus.id}"]`),
+      from: forecast.energy[bus.id][closing], to: forecast.energy[bus.id][next], target: bus.initial + bus.need,
+    })).filter(bus => bus.from !== bus.to);
+    function animate(now) {
+      if (state.delivery !== delivery || scene.dataset.view !== 'yard') return;
+      const progress = Math.min(1, (now - started) / duration);
+      byId('turn-progress').value = 100 * progress;
+      const cost = Math.floor(previous + (spent - previous) * progress);
+      const balance = `${cost} / ${state.level.budget}`;
+      if (byId('cost').textContent !== balance) byId('cost').textContent = balance;
+      byId('cost').classList.toggle('bad', cost > state.level.budget);
+      for (const bus of buses) paintCharge(bus.button, bus.from + (bus.to - bus.from) * progress, bus.to, bus.target);
+      if (progress === 1) completeHour(delivery);
+      else chargeFrame = requestAnimationFrame(animate);
+    }
+    chargeFrame = requestAnimationFrame(animate);
+  }
+
+  function completeHour({ practice, next, issues, spent, forecast, panel, returnFocus }) {
+    const closing = state.time;
     state.time = next;
     state.slot = next;
     state.feedback = '';
     state.lastEvent = '';
-    const hadGesture = Boolean(gesture?.ghost);
-    endGesture();
-    if (hadGesture) draggedPointer = true;
+    state.delivery = null;
+    if (practice) {
+      state.phase = 'plan';
+      render('gate');
+      return;
+    }
     if (issues.length) {
       state.outages.push(closing);
       state.lastEvent = `В ${hour(closing)} посты отключились. На этот час зарядка сорвалась.`;
@@ -621,13 +731,10 @@
       }
       render('result-title');
     } else {
-      const focus = document.activeElement?.id === 'power' ? 'power' : undefined;
-      if (state.panel === 'bus' && !state.level.buses.some(bus => bus.id === state.bus && next < bus.departure)) {
-        state.panel = null;
-        state.bus = null;
-      }
+      state.phase = 'live';
+      if (panel === 'post' && state.plan[state.post][next]) state.panel = 'post';
       openHour();
-      render(focus);
+      render(returnFocus === 'power' && state.panel ? 'power' : 'finish-hour');
     }
   }
 
@@ -665,7 +772,7 @@
     if (action === 'tutorial') { lesson = 0; start(lessons[0].level, true); return; }
     if (action === 'new') { lesson = null; start(1, true); return; }
     if (action === 'lesson-next' && lesson !== null) { advanceLesson(); return; }
-    if (scene.dataset.view !== 'yard') return;
+    if (scene.dataset.view !== 'yard' || state.phase === 'charging') return;
     const post = Number(button.dataset.post);
     const slot = Number(button.dataset.slot);
     const keyboard = event.detail === 0;
@@ -711,7 +818,7 @@
       case 'hour': {
         state.slot = slot;
         const booked = state.bus && !state.plan[post][slot] && bookBus(state.bus, post, slot);
-        state.panel = 'post';
+        state.panel = booked && state.level.id === 'anneal' ? null : 'post';
         state.panelTrigger = `post-${post}`;
         render(booked ? focusAfterBooking(focus, keyboard) : focus);
         break;
@@ -734,6 +841,14 @@
         state.vertex = null;
         render(state.phase === 'live' ? 'close' : `hour-${state.slot}`);
         break;
+      case 'adjust': {
+        const range = byId('power');
+        if (!canEdit() || !range) break;
+        const amount = range.valueAsNumber + Number(button.dataset.amount);
+        range.value = Math.max(0, Math.min(Number(range.max), amount));
+        setPower(range.valueAsNumber);
+        break;
+      }
       case 'close': closePanel(); break;
       case 'hour-next': advanceHour(); break;
       case 'repeat': start(state.index, true); break;
@@ -743,14 +858,17 @@
   });
 
   inspector.addEventListener('input', event => {
-    if (event.target.id !== 'power' || !canEdit()) return;
+    if (event.target.id === 'power' && canEdit()) setPower(event.target.valueAsNumber);
+  });
+
+  function setPower(amount) {
     const booking = state.plan[state.post][state.slot];
     const bus = state.level.buses.find(item => item.id === booking.id);
     const linked = linkedReservation(state.post, state.slot, bus);
-    booking.power = event.target.valueAsNumber;
+    booking.power = amount;
     if (linked) linked.later.power = bus.need - booking.power;
     state.vertex = null;
-    byId('power-readout').textContent = state.phase === 'live' ? booking.power : `${booking.power} кВт`;
+    byId('power-readout').textContent = `+${booking.power}`;
     const changed = linked ? [state.slot, linked.paidSlot] : [state.slot];
     for (const at of changed) {
       const cell = inspector.querySelector(`[data-slot="${at}"]`);
@@ -760,7 +878,7 @@
       cell.style.setProperty('--power-level', (100 * power / bus.maxPower) + '%');
     }
     render(undefined, { keepInspector: true });
-  });
+  }
   inspector.addEventListener('change', event => {
     if (event.target.id === 'power') render('power');
   });
