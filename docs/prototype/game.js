@@ -364,17 +364,12 @@
     if (planning && issue) message = `${hour(issue.slot)} · ${issue.message}`;
     else if (planning && bus) message = level.id === 'anneal' ? 'Перенеси рейс в свободный час.' : 'Поставь автобус на подсвеченный пост.';
     else if (planning && state.feedback) message = state.feedback;
-    else if (planning && level.id === 'intro') {
-      const { deficit } = forecast.departures[0];
-      message = !deficit ? 'Автобус готов. Нажми на пульт у ворот.'
-        : state.plan[0].some(Boolean) ? `Рейсу 24 не хватает ${deficit} кВт·ч. Проверь мощность на посту.`
-        : 'Перетащи автобус 24 на зарядный пост.';
-    }
+    
     else if (planning && level.id === 'intro') {
       const { deficit } = forecast.departures[0];
       message = !deficit ? 'Автобус готов к выезду. Нажми на пульт у ворот, чтобы начать смену.'
         : state.plan[0].some(Boolean) ? `Рейсу 24 не хватает ${deficit} кВт·ч. Проверь ползунок мощности на посту.`
-        : 'Перетащи автобус 24 на зарядный пост (или нажми на автобус, а затем на пост).'; // <-- Уточнили инструкцию
+        : 'Перетащи автобус 24 на зарядный пост (или нажми на автобус, а затем на пост).';
     }
     else if (planning && forecast.cost <= level.budget && readyCount(forecast) === level.buses.length) message = 'План готов. Открой ворота.';
     else if (planning && level.id === 'grid') message = 'Открой пост. Перенеси зарядку на дешёвый час.';
