@@ -1,0 +1,46 @@
+.version-switch {
+  position: fixed;
+  inset: auto max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) auto;
+  z-index: 20;
+  display: grid;
+  justify-items: end;
+  font: 600 .875rem Arial, sans-serif;
+  color: #edf4ff;
+}
+.version-switch button, .version-switch nav {
+  background: #101b2c;
+  border: 1px solid #536781;
+  color: inherit;
+  box-shadow: 0 6px 24px #080f1c55;
+}
+.version-switch button {
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 12px;
+  padding: 0 10px;
+  font: inherit;
+  cursor: pointer;
+}
+.version-switch button span:first-child { color: #70ebc6; font-size: 1.15rem; vertical-align: middle; }
+.version-switch button span:last-child { margin-left: 6px; }
+.version-switch:not([data-open]):not([data-intro]) button span:last-child { display: none; }
+.version-switch nav {
+  grid-row: 1;
+  margin-bottom: 6px;
+  min-width: 170px;
+  padding: 5px;
+  border-radius: 12px;
+}
+.version-switch nav[hidden] { display: none; }
+.version-switch nav a, .version-switch nav span {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.version-switch nav a:hover, .version-switch nav [aria-current] { background: #20344d; color: #70ebc6; }
+.version-switch nav span { color: #adbfd2; }
+.version-switch :focus-visible { outline: 2px solid #70ebc6; outline-offset: 3px; }
