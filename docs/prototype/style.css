@@ -51,9 +51,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--mint); outl
   pointer-events: none;
 }
 .hud button { pointer-events: auto; }
-h1 {
+.yard-title {
   margin: 0 0 9px;
   font-size: clamp(2.1rem, 5vw, 4.7rem);
+  font-weight: 700;
   line-height: .96;
   letter-spacing: -.06em;
   text-shadow: 0 4px 20px #000b;
@@ -149,6 +150,7 @@ h1 {
 }
 .is-on .prop-label i, .is-ready .prop-label i { background: var(--mint); box-shadow: 0 0 12px #85ffce; }
 .is-error .prop-label i { background: var(--error); box-shadow: 0 0 12px #ffaea5; }
+.needs-charge .prop-label i { background: var(--amber); box-shadow: 0 0 9px #ffda92a6; }
 .station { --x: 11%; --y: 52%; --ratio: 1.18; --texture: url(art/substation.webp); width: clamp(100px, 13vw, 186px); }
 .gate { --x: 86%; --y: 46%; --ratio: 1.65; --texture: url(art/gate.webp); width: clamp(105px, 15vw, 210px); }
 .gate.is-ready .prop-label { border-color: #85ffce; background: #143b36; }
@@ -276,6 +278,28 @@ h1 {
 .inspector[data-kind="mission"] { top: clamp(130px, 14vw, 172px); left: clamp(16px, 3.2vw, 46px); bottom: auto; translate: none; }
 .inspector[data-kind="bus"] { left: auto; right: 6%; translate: none; }
 .inspector:focus-within { z-index: 7; }
+.inspector[data-placement][data-kind] {
+  inset: auto;
+  left: var(--panel-x, 0);
+  top: var(--panel-y, 0);
+  translate: none;
+  width: min(358px, calc(100vw - 24px));
+  max-height: calc(100svh - 24px);
+}
+.inspector[data-placement]::before {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  rotate: 45deg;
+  background: #14283f;
+  border: solid #7b96aa91;
+  border-width: 1px 0 0 1px;
+}
+.inspector[data-placement="right"]::before { left: -6px; top: var(--panel-pin); translate: 0 -50%; rotate: -45deg; }
+.inspector[data-placement="left"]::before { right: -6px; top: var(--panel-pin); translate: 0 -50%; rotate: 135deg; }
+.inspector[data-placement="below"]::before { top: -6px; left: var(--panel-pin); translate: -50% 0; }
+.inspector[data-placement="above"]::before { bottom: -6px; left: var(--panel-pin); translate: -50% 0; rotate: 225deg; }
 .inspector-header { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-bottom: 8px; }
 .inspector h2, .result h2 { margin: 0; font-size: 1.15rem; }
 .inspector p, .result p { margin: 8px 0; line-height: 1.42; font-size: .91rem; }
@@ -328,6 +352,12 @@ h1 {
 }
 .meta { color: var(--muted); }
 .inspector .warning { color: var(--error); }
+.inspector .positive { color: var(--mint); }
+.mission-actions { display: flex; justify-content: space-between; gap: 12px; }
+.inspector .post-status { margin: 8px 0 0; border-top: 1px solid #546e8666; padding-top: 7px; color: var(--muted); }
+.post-status[data-tone="bad"] { color: var(--error); }
+.post-status[data-tone="warn"] { color: var(--amber); }
+.post-status[data-tone="good"] { color: var(--mint); }
 .gauge {
   height: 8px;
   overflow: hidden;
@@ -389,7 +419,7 @@ h1 {
   .backdrop { background-position: 54% 26%; }
   .backdrop::after { background: linear-gradient(180deg, #0a1626da, #101b2b1f 25%, #101b2b28 76%, #101b2bb5); }
   .hud { padding: 16px 12px; }
-  h1 { font-size: clamp(1.65rem, 6vw, 2.8rem); margin-bottom: 5px; }
+  .yard-title { font-size: clamp(1.65rem, 6vw, 2.8rem); margin-bottom: 5px; }
   .mission-switch { font-size: .78rem; min-height: 44px; padding: 0 7px; }
   .shift-readings { gap: 6px; padding: 7px; }
   .shift-readings div + div { padding-left: 6px; }

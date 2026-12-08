@@ -5,18 +5,32 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101b2c">
   <title>Ночная смена — депо</title>
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="tutorial.css?v=1">
   <link rel="stylesheet" href="../versions.css?v=1">
   <script src="model.js?v=2" defer></script>
-  <script src="game.js?v=2" defer></script>
+  <script src="tutorial.js?v=1" defer></script>
+  <script src="game.js?v=3" defer></script>
   <script src="../versions.js?v=1" data-version="prototype" defer></script>
 </head>
 <body>
-  <main class="scene" id="scene" aria-label="Двор депо">
+  <main class="scene" id="scene" data-view="menu" aria-label="Ночная смена">
     <div class="backdrop" aria-hidden="true"></div>
+    <section class="start-menu" id="start-menu" aria-labelledby="menu-title">
+      <div class="menu-bus" aria-hidden="true"></div>
+      <div class="menu-content">
+        <h1 id="menu-title">Ночная<br>смена</h1>
+        <p>Утренние рейсы зависят от тебя. Расставь электробусы по постам, поймай дешёвый час и выпусти все машины к рассвету.</p>
+        <div class="menu-actions">
+          <button type="button" class="primary" data-action="tutorial">Обучение</button>
+          <button type="button" class="secondary" data-action="new">Новая игра</button>
+        </div>
+      </div>
+      <p class="credits">Создатели · Лев Левахин и Андрей Останин</p>
+    </section>
     <header class="hud">
       <div class="title">
-        <h1>Ночная смена</h1>
+        <p class="yard-title">Ночная смена</p>
         <button id="mission" type="button" class="mission-switch" data-action="mission" aria-controls="inspector" aria-expanded="false"></button>
       </div>
       <dl class="shift-readings" aria-label="Сводка смены">
@@ -42,6 +56,25 @@
     <p class="hint" id="message" role="status"></p>
     <section class="inspector" id="inspector" hidden aria-labelledby="inspector-title"></section>
     <section class="result" id="result" hidden aria-labelledby="result-title"></section>
+    <div class="coach-dim" id="coach-dim" aria-hidden="true" hidden></div>
+    <section class="coach" id="coach" hidden aria-label="Подсказки мастера смены">
+      <img class="coach-portrait" src="art/foreman.webp" alt="">
+      <div class="coach-card">
+        <div class="coach-heading">
+          <div class="coach-name">Семён «Катушка» · мастер смены</div>
+          <button type="button" class="close coach-exit" data-action="menu" aria-label="Выйти из обучения в главное меню" title="В главное меню">×</button>
+        </div>
+        <div class="coach-progress">
+          <progress id="coach-progress" max="5" value="1" aria-label="Прогресс обучения"></progress>
+          <span id="coach-count">1 из 5</span>
+        </div>
+        <div class="coach-dialogue" role="status">
+          <h2 id="coach-title"></h2>
+          <p id="coach-text"></p>
+        </div>
+        <button type="button" class="primary coach-next" id="coach-next" data-action="lesson-next" hidden></button>
+      </div>
+    </section>
     <noscript>Для игры нужно включить JavaScript.</noscript>
   </main>
 </body>

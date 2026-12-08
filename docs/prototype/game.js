@@ -4,10 +4,13 @@
   const scene = byId('scene');
   const inspector = byId('inspector');
   const fleet = byId('fleet');
+  const coach = byId('coach');
+  const lessons = DepotTutorial;
   const segment = [[0, 0], [8, 0], [8, 12]];
   let state;
   let tick;
   let gesture;
+  let lesson = null;
   let draggedPointer = false;
   const formatCost = cost => `${cost} кр.`;
   const icon = bus => `<span aria-hidden="true" class="route-icon ${bus.color}">${bus.icon}</span>`;
@@ -19,6 +22,19 @@
     catch { return null; }
   }
 
+  function showMenu(focus = true) {
+    clearInterval(tick);
+    endGesture();
+    lesson = null;
+    scene.dataset.view = 'menu';
+    scene.classList.remove('dawn');
+    byId('start-menu').hidden = false;
+    byId('result').hidden = true;
+    inspector.hidden = true;
+    renderCoach();
+    if (focus) byId('start-menu').querySelector('button').focus({ preventScroll: true });
+  }
+
   function start(index = 0, returnFocus = false) {
     clearInterval(tick);
     endGesture();
@@ -27,13 +43,63 @@
     const cost = evaluate(level, plan).cost;
     state = {
       index, level, plan, slot: level.id === 'grid' ? 1 : 0, post: 0,
-      bus: null, panel: null, phase: 'plan', time: 0, vertex: null,
+      bus: null, panel: null, panelTrigger: null, phase: 'plan', time: 0, vertex: null,
       history: [cost], best: cost, lastIncrease: null, record: loadRecord(level),
     };
+    scene.dataset.view = 'yard';
+    byId('start-menu').hidden = true;
     fleet.replaceChildren();
     byId('result').replaceChildren();
     render();
-    if (returnFocus) byId('mission').focus({ preventScroll: true });
+    if (returnFocus) findFocusable(lesson === null ? 'mission' : lessons[lesson].target)?.focus({ preventScroll: true });
+  }
+
+  function advanceLesson() {
+    const forecast = evaluate(state.level, state.plan);
+    if (!lessons[lesson].guide(state, forecast).next) return;
+    if (lesson === lessons.length - 1) {
+      lesson = null;
+      start(0);
+      findFocusable('bus-A')?.focus({ preventScroll: true });
+      return;
+    }
+    lesson += 1;
+    const step = lessons[lesson];
+    if (step.level !== state.index) start(step.level, true);
+    else {
+      state.panel = null;
+      render(step.target);
+    }
+  }
+
+  function renderCoach(forecast) {
+    const active = lesson !== null;
+    scene.classList.toggle('is-coaching', active);
+    byId('coach-dim').hidden = !active;
+    coach.hidden = !active;
+    const targets = new Set();
+    if (active) {
+      const step = lessons[lesson];
+      const guide = step.guide(state, forecast);
+      const focus = lesson === 4 ? guide.bus && findFocusable(`bus-${guide.bus}`) : findFocusable(step.target);
+      if (focus) targets.add(focus);
+      if (lesson === 0 || (lesson === 4 && guide.bus)) targets.add(findFocusable('post-0'));
+      if (lesson === 1 && !inspector.hidden) targets.add(findFocusable('bus-A'));
+      if (lesson >= 3) targets.add(scene.querySelector('.shift-readings'));
+      if (!inspector.hidden) targets.add(inspector);
+      coach.dataset.step = lesson;
+      byId('coach-progress').value = lesson + 1;
+      byId('coach-count').textContent = `${lesson + 1} из ${lessons.length}`;
+      if (byId('coach-title').textContent !== step.title) byId('coach-title').textContent = step.title;
+      if (byId('coach-text').textContent !== guide.text) byId('coach-text').textContent = guide.text;
+      const next = byId('coach-next');
+      next.hidden = !guide.next;
+      next.textContent = guide.next || '';
+    }
+    for (const element of scene.querySelectorAll('.world-item, .shift-readings, #mission, #inspector')) {
+      element.classList.toggle('coach-target', targets.has(element));
+      element.inert = active && (!targets.has(element) || (lesson === 1 && element.matches('.bus')));
+    }
   }
 
   function render(focus, { keepInspector = false } = {}) {
@@ -59,6 +125,9 @@
     renderGate(forecast);
     renderHint(forecast, issue);
     if (!keepInspector) renderInspector(forecast, issue);
+    updatePostStatus(forecast);
+    renderCoach(forecast);
+    positionInspector();
     if (phase === 'done' && !byId('result').hasChildNodes()) renderResult(forecast);
     byId('result').hidden = phase !== 'done' || Boolean(panel);
     if (focus) findFocusable(focus)?.focus({ preventScroll: true });
@@ -67,6 +136,48 @@
   function findFocusable(key) {
     return [...scene.querySelectorAll('[data-focus]')].find(item => item.dataset.focus === key && !item.disabled)
       || byId(key);
+  }
+
+  function positionInspector() {
+    if (inspector.hidden || !state?.panel || !matchMedia('(min-width: 761px)').matches) {
+      inspector.removeAttribute('data-placement');
+      return;
+    }
+    const anchor = findFocusable(state.panelTrigger);
+    if (!anchor) return;
+    inspector.dataset.placement = '';
+    const bounds = scene.getBoundingClientRect();
+    const target = anchor.getBoundingClientRect();
+    const coachBox = coach.hidden ? null : coach.querySelector('.coach-card').getBoundingClientRect();
+    const nearby = [...scene.querySelectorAll('.world-item:not([hidden])')].filter(item => item !== anchor)
+      .map(item => ({ box: item.getBoundingClientRect(), weight: item.classList.contains('coach-target') ? 1 : .06 }));
+    const width = inspector.offsetWidth;
+    const height = inspector.offsetHeight;
+    const centerX = (target.left + target.right) / 2;
+    const centerY = (target.top + target.bottom) / 2;
+    const gap = 14;
+    const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
+    const overlap = (x, y, box) => Math.max(0, Math.min(x + width, box.right) - Math.max(x, box.left))
+      * Math.max(0, Math.min(y + height, box.bottom) - Math.max(y, box.top));
+    const choices = [
+      ['right', target.right + gap, centerY - height / 2],
+      ['left', target.left - gap - width, centerY - height / 2],
+      ['below', centerX - width / 2, target.bottom + gap],
+      ['above', centerX - width / 2, target.top - gap - height],
+    ].map(([side, left, top]) => {
+      const x = clamp(left, Math.max(12, bounds.left + 12), Math.min(innerWidth, bounds.right) - width - 12);
+      const y = clamp(top, Math.max(12, bounds.top + 12), Math.min(innerHeight, bounds.bottom) - height - 12);
+      const distance = Math.abs(x - left) + Math.abs(y - top);
+      const occupied = overlap(x, y, target) * 2 + (coachBox ? overlap(x, y, coachBox) : 0)
+        + nearby.reduce((sum, item) => sum + overlap(x, y, item.box) * item.weight, 0);
+      return { side, x, y, score: distance + occupied, vertical: side === 'right' || side === 'left' };
+    });
+    const best = choices.reduce((first, second) => first.score <= second.score ? first : second);
+    inspector.dataset.placement = best.side;
+    inspector.style.setProperty('--panel-x', `${best.x - bounds.left}px`);
+    inspector.style.setProperty('--panel-y', `${best.y - bounds.top}px`);
+    const pin = best.vertical ? clamp(centerY - best.y, 13, height - 13) : clamp(centerX - best.x, 13, width - 13);
+    inspector.style.setProperty('--panel-pin', `${pin}px`);
   }
 
   function renderFleet(forecast, at) {
@@ -134,8 +245,10 @@
     const ready = readyCount(forecast) === level.buses.length && !forecast.issues.length && forecast.cost <= level.budget;
     gate.disabled = phase === 'running';
     gate.classList.toggle('is-ready', phase === 'plan' && ready);
+    gate.classList.toggle('is-error', phase === 'plan' && Boolean(forecast.issues.length));
+    gate.classList.toggle('needs-charge', phase === 'plan' && !ready && !forecast.issues.length);
     gate.setAttribute('aria-expanded', panel === 'gate');
-    byId('gate-text').textContent = phase === 'running' ? 'Смена идёт' : phase === 'done' ? 'Итог смены' : ready ? 'Выпустить рейсы' : 'Ворота';
+    byId('gate-text').textContent = phase === 'running' ? 'Смена идёт' : phase === 'done' ? 'Итог смены' : ready ? 'Выпустить рейсы' : 'Проверить рейсы';
     const departureBoard = byId('departures');
     const justLeft = phase === 'plan' ? [] : forecast.departures.filter(item => item.bus.departure === time);
     departureBoard.hidden = !justLeft.length;
@@ -149,7 +262,13 @@
     let message = '';
     if (planning && issue) message = `${hour(issue.slot)} · ${issue.message}`;
     else if (planning && bus) message = level.id === 'anneal' ? 'Перенеси рейс в свободный час.' : 'Поставь автобус на подсвеченный пост.';
-    else if (planning && level.id === 'intro') message = readyCount(forecast) ? 'Автобус готов. Открой ворота.' : 'Перетащи автобус 24 на зарядный пост.';
+    else if (planning && state.feedback) message = state.feedback;
+    else if (planning && level.id === 'intro') {
+      const { deficit } = forecast.departures[0];
+      message = !deficit ? 'Автобус готов. Нажми на пульт у ворот.'
+        : state.plan[0].some(Boolean) ? `Рейсу 24 не хватает ${deficit} кВт·ч. Проверь мощность на посту.`
+        : 'Перетащи автобус 24 на зарядный пост.';
+    }
     else if (planning && forecast.cost <= level.budget && readyCount(forecast) === level.buses.length) message = 'План готов. Открой ворота.';
     else if (planning && level.id === 'grid') message = 'Открой пост. Перенеси зарядку на дешёвый час.';
     else if (planning) message = 'Перетащи автобус на пост, чтобы занять свободный час.';
@@ -185,8 +304,8 @@
       case 'gate': {
         const rows = forecast.departures.map(({ bus, deficit }) =>
           `<div class="departure-row"><strong>${icon(bus)} ${bus.number} · ${bus.destination}</strong><time>${hour(bus.departure)}</time>
-          <small>${deficit ? `Не хватает ${deficit} кВт·ч` : 'Рейс готов'}</small></div>`).join('');
-        inspector.innerHTML = panelMarkup('Табло у ворот', rows + (phase === 'plan'
+          <small class="${deficit ? 'warning' : 'positive'}">${deficit ? `△ Не хватает ${deficit} кВт·ч` : '✓ Рейс готов'}</small></div>`).join('');
+        inspector.innerHTML = panelMarkup('Табло у ворот', rows + (phase === 'plan' && lesson === null
           ? `${issue ? `<p class="warning">${hour(issue.slot)} · ${issue.message}</p>` : ''}
             <button type="button" id="run" class="primary" data-action="run">${issue ? 'К нарушению' : 'Запустить смену'}</button>`
           : ''));
@@ -196,7 +315,10 @@
         inspector.innerHTML = panelMarkup('Задачи смены', `<div class="choices">${levels.map((item, index) =>
           `<button class="choice" type="button" data-action="level" data-level="${index}" data-focus="level-${index}"
           ${item === level ? 'aria-current="true"' : ''}>${item.title}</button>`).join('')}</div>
-          <button type="button" class="text-button" data-action="repeat">Начать заново</button>`);
+          <div class="mission-actions">
+            <button type="button" class="text-button" data-action="repeat">Начать заново</button>
+            <button type="button" class="text-button" data-action="menu">Главное меню</button>
+          </div>`);
         break;
     }
   }
@@ -225,7 +347,7 @@
       const description = vehicle ? (anneal ? vehicle.number : `${item.power} кВт`) : 'Свободно';
       return `<button type="button" class="choice hour ${level.tariffs[at] === Math.min(...level.tariffs) ? 'cheap' : ''} ${error ? 'bad' : ''}"
         data-action="hour" data-post="${post}" data-slot="${at}" data-focus="hour-${at}" aria-pressed="${at === slot}"
-        style="--power-level:${item ? 100 * item.power / vehicle.maxPower : 0}%"
+        style="--power-level:${item ? 100 * item.power / vehicle.maxPower : 0}%" ${lesson === 1 ? 'disabled' : ''}
         aria-label="${hour(at)}, тариф ${level.tariffs[at]} кредита, ${vehicle ? 'рейс ' + vehicle.number + ', ' + item.power + ' кВт' : 'свободно'}">
         <span>${hour(at)} · ${level.tariffs[at]} кр.</span><strong>${vehicle ? icon(vehicle) + ' ' : ''}${description}</strong></button>`;
     }).join('');
@@ -235,7 +357,7 @@
         <input type="range" id="power" min="0" max="${linked ? Math.min(bus.maxPower, bus.need) : bus.maxPower}" step="1" value="${booking.power}">
         <output id="power-readout" for="power">${booking.power} кВт</output></div>
         ${linked ? `<p class="meta power-note">Перенос зарядки из ${hour(linked.paidSlot)} в ${hour(slot)}</p>` : ''}
-        <button type="button" class="text-button" data-action="remove">Снять бронь</button>` : '';
+        ${lesson === null ? '<button type="button" class="text-button" data-action="remove">Снять бронь</button>' : ''}` : '';
     const annealHint = lastIncrease > 0
       ? `<p class="meta">Ход дороже на ${formatCost(lastIncrease)}. Отжиг примет его с шансом ${Math.round(100 * annealingChance(lastIncrease, 4))}% при T = 4 и ${Math.round(100 * annealingChance(lastIncrease, .5))}% при T = 0,5.</p>`
       : '';
@@ -243,7 +365,27 @@
       ? `<p>${state.history.slice(-5).join(' → ')} кр. · лучший ${formatCost(state.best)}</p>
          ${annealHint || '<p class="meta">Выбери рейс, затем свободный час. Временное удорожание может освободить дешёвое окно.</p>'}`
       : (!booking && phase === 'plan' ? `<p class="meta">${selected ? 'Нажми на свободный час, чтобы поставить автобус.' : 'Выбери автобус, чтобы занять этот час.'}</p>` : '');
-    return panelMarkup(`Пост ${post + 1}`, `<div class="hours" aria-label="Расписание поста">${hours}</div>${power}${exercise}`);
+    const status = anneal ? '' : '<p class="post-status" id="post-status" role="status"></p>';
+    return panelMarkup(`Пост ${post + 1}`, `<div class="hours" aria-label="Расписание поста">${hours}</div>${power}${status}${exercise}`);
+  }
+
+  function updatePostStatus(forecast) {
+    if (state.panel !== 'post') return;
+    const { level, slot, post, plan } = state;
+    const status = byId('post-status');
+    const booking = plan[post][slot];
+    const issue = forecast.issues.find(item => item.slot === slot && item.posts.includes(post));
+    const departure = forecast.departures.find(item => item.bus.id === booking?.id);
+    for (const cell of inspector.querySelectorAll('.hour')) {
+      cell.classList.toggle('bad', forecast.issues.some(item => item.slot === Number(cell.dataset.slot) && item.posts.includes(post)));
+    }
+    if (!status) return;
+    const load = `${forecast.loads[slot]}/${level.limits[slot]} кВт`;
+    const message = issue ? `! ${issue.message} ${load}`
+      : departure?.deficit ? `△ Рейсу ${departure.bus.number} не хватает ${departure.deficit} кВт·ч · сеть ${load}`
+      : departure ? `✓ Рейс ${departure.bus.number} готов · сеть ${load}` : `Сеть ${load}`;
+    if (status.textContent !== message) status.textContent = message;
+    status.dataset.tone = issue ? 'bad' : departure?.deficit ? 'warn' : departure ? 'good' : 'muted';
   }
 
   function renderStation(forecast) {
@@ -269,7 +411,7 @@
         <span class="point" style="--px:${position[0]};--py:${position[1]}"></span><span class="axis-x">24</span><span class="axis-y">61</span></div>
         <div class="lesson-controls"><span>${formatCost(forecast.cost)}</span>
         ${vertex < 2 ? `<button type="button" class="dial" data-action="vertex" data-step="${vertex + 1}" data-focus="vertex-next">Следующий ход</button>`
-          : '<button type="button" class="dial" data-action="close">Вернуться во двор</button>'}</div>
+          : lesson === null ? '<button type="button" class="dial" data-action="close">Вернуться во двор</button>' : ''}</div>
         <p>${explanations[vertex]}</p>`);
   }
 
@@ -290,6 +432,7 @@
 
   function bookBus(id, post, slot) {
     if (slot < 0 || state.phase !== 'plan') return false;
+    if (lesson === 4 && lessons[lesson].guide(state).bus !== id) return false;
     const { plan, level } = state;
     const bus = level.buses.find(item => item.id === id);
     const old = plan[post][slot];
@@ -312,7 +455,10 @@
     state.slot = slot;
     state.post = post;
     state.bus = null;
+    state.feedback = '';
     state.panel = level.id === 'anneal' ? 'post' : null;
+    if (state.panel) state.panelTrigger = `post-${post}`;
+    if (lesson === 0) lesson = 1;
     return true;
   }
 
@@ -361,6 +507,12 @@
     render(trigger);
   }
 
+  function focusAfterBooking(fallback, keyboard) {
+    if (!keyboard || lesson !== 4) return fallback;
+    const nextBus = lessons[lesson].guide(state).bus;
+    return nextBus ? `bus-${nextBus}` : 'coach-next';
+  }
+
   scene.addEventListener('click', event => {
     if (draggedPointer && event.detail > 0) {
       draggedPointer = false;
@@ -368,14 +520,20 @@
     }
     const button = event.target.closest('[data-action]');
     if (!button) {
-      if (state.panel && !inspector.contains(event.target) && !event.target.closest('.result')) closePanel();
+      if (scene.dataset.view === 'yard' && state.panel && !inspector.contains(event.target) && !event.target.closest('.result, .coach')) closePanel();
       return;
     }
     const { action, id, focus } = button.dataset;
+    if (action === 'menu') { showMenu(); return; }
+    if (action === 'tutorial') { lesson = 0; start(lessons[0].level, true); return; }
+    if (action === 'new') { lesson = null; start(1, true); return; }
+    if (action === 'lesson-next' && lesson !== null) { advanceLesson(); return; }
+    if (scene.dataset.view !== 'yard') return;
     const post = Number(button.dataset.post);
     const slot = Number(button.dataset.slot);
     const keyboard = event.detail === 0;
     if (state.phase === 'running') return;
+    state.feedback = '';
     const trigger = focus || button.id;
     switch (action) {
       case 'mission':
@@ -386,7 +544,7 @@
       case 'gate': {
         const forecast = evaluate(state.level, state.plan);
         if (state.phase === 'done') closePanel();
-        else if (readyCount(forecast) === state.level.buses.length && forecast.cost <= state.level.budget && !forecast.issues.length) runShift();
+        else if (lesson === null && readyCount(forecast) === state.level.buses.length && forecast.cost <= state.level.budget && !forecast.issues.length) runShift();
         else {
           state.bus = null;
           openPanel('gate', trigger, keyboard);
@@ -407,19 +565,21 @@
         break;
       }
       case 'post':
-        if (state.bus && bookBus(state.bus, post, suggestedDrop(post, state.bus))) render(trigger);
+        if (state.bus && bookBus(state.bus, post, suggestedDrop(post, state.bus))) render(focusAfterBooking(trigger, keyboard));
         else {
           state.post = post;
           state.bus = null;
           openPanel('post', trigger, keyboard);
         }
         break;
-      case 'hour':
+      case 'hour': {
         state.slot = slot;
-        if (state.bus && !state.plan[post][slot]) bookBus(state.bus, post, slot);
+        const booked = state.bus && !state.plan[post][slot] && bookBus(state.bus, post, slot);
         state.panel = 'post';
-        render(focus);
+        state.panelTrigger = `post-${post}`;
+        render(booked ? focusAfterBooking(focus, keyboard) : focus);
         break;
+      }
       case 'vertex': {
         const step = Number(button.dataset.step);
         const [x, y] = segment[step];
@@ -430,7 +590,7 @@
         state.plan[1][3].power = 18 - y;
         state.slot = 1;
         state.vertex = step;
-        render(keyboard ? (step < 2 ? 'vertex-next' : 'close') : undefined);
+        render(keyboard ? (step < 2 ? 'vertex-next' : lesson === null ? 'close' : 'coach-next') : undefined);
         break;
       }
       case 'remove':
@@ -545,7 +705,13 @@
     if (!dragging) return;
     draggedPointer = true;
     if (target && bookBus(id, target.post, target.slot)) render();
-    else if (state.bus) showTargets(state.bus);
+    else {
+      if (lesson === null) {
+        state.feedback = 'Бронь не изменилась. Отпусти автобус на подсвеченном посту или свободном часе.';
+        renderHint(evaluate(state.level, state.plan));
+      }
+      if (state.bus) showTargets(state.bus);
+    }
   });
 
   fleet.addEventListener('pointercancel', endGesture);
@@ -554,8 +720,10 @@
   });
   scene.addEventListener('keydown', event => {
     if (event.key === 'Escape' && gesture?.ghost) endGesture();
-    if (event.key === 'Escape' && state.panel) closePanel();
+    if (event.key === 'Escape' && scene.dataset.view === 'yard' && state.panel) closePanel();
   });
   fleet.addEventListener('dragstart', event => event.preventDefault());
-  start();
+  window.addEventListener('resize', positionInspector);
+  window.addEventListener('scroll', positionInspector, { passive: true });
+  showMenu(false);
 })();
