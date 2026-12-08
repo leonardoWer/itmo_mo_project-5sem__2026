@@ -5,62 +5,43 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101b2c">
   <title>Ночная смена — депо</title>
-  <link rel="stylesheet" href="style.css?v=1">
+  <link rel="stylesheet" href="style.css?v=2">
   <link rel="stylesheet" href="../versions.css?v=1">
-  <script src="model.js?v=1" defer></script>
-  <script src="game.js?v=1" defer></script>
+  <script src="model.js?v=2" defer></script>
+  <script src="game.js?v=2" defer></script>
   <script src="../versions.js?v=1" data-version="prototype" defer></script>
 </head>
 <body>
-  <main class="shell">
-    <header class="masthead">
-      <div>
-        <p class="eyebrow"><span aria-hidden="true">▰</span> ДЕПО / ДИСПЕТЧЕРСКАЯ</p>
+  <main class="scene" id="scene" aria-label="Двор депо">
+    <div class="backdrop" aria-hidden="true"></div>
+    <header class="hud">
+      <div class="title">
         <h1>Ночная смена</h1>
+        <button id="mission" type="button" class="mission-switch" data-action="mission" aria-controls="inspector" aria-expanded="false"></button>
       </div>
-      <label class="level-select">Задача
-        <select id="level">
-          <option value="0">Первый выезд</option>
-          <option value="1">Общая подстанция</option>
-          <option value="2">Занятый пост</option>
-        </select>
-      </label>
+      <dl class="shift-readings" aria-label="Сводка смены">
+        <div><dt>Время</dt><dd id="clock">00:00</dd></div>
+        <div><dt id="cost-label">План / бюджет</dt><dd id="cost"></dd></div>
+      </dl>
     </header>
-    <section class="scene" id="scene" aria-label="Двор депо">
-      <header class="shift-bar">
-        <div class="objective"><p class="eyebrow" id="shift-title"></p><h2 id="objective"></h2></div>
-        <div class="shift-readings">
-          <div><span>Время</span><strong id="clock">00:00</strong></div>
-          <div><span id="cost-label">Прогноз</span><strong id="cost"></strong></div>
-        </div>
-      </header>
-      <div class="yard">
-        <section class="fleet" aria-labelledby="fleet-title">
-          <h3 class="map-label" id="fleet-title">Стоянка</h3>
-          <div id="fleet"></div>
-        </section>
-        <section class="station" aria-label="Подстанция">
-          <button type="button" class="facility" id="station" aria-controls="station-detail" aria-expanded="false">
-            <span class="station-symbol" aria-hidden="true">ϟ</span>
-            <span><strong>Подстанция</strong><small id="station-load"></small></span>
-          </button>
-          <div class="inset" id="station-detail" hidden></div>
-        </section>
-        <section class="post-zone" aria-labelledby="post-title">
-          <h3 class="map-label" id="post-title">Зарядные посты</h3>
-          <div id="posts"></div>
-        </section>
-        <section class="gate" aria-labelledby="gate-title">
-          <h3 class="map-label" id="gate-title">Ворота / отправления</h3>
-          <div id="destination" class="destination" hidden></div>
-          <div id="departures"></div>
-          <button type="button" class="primary" id="run">Запустить смену</button>
-        </section>
-      </div>
-      <div class="message" id="message" role="status"></div>
-      <div class="result" id="result" hidden></div>
-    </section>
-    <footer><span>Лев Левахин · Андрей Останин</span><button type="button" class="secondary" id="restart">Начать задачу заново</button></footer>
+
+    <div class="yard" aria-label="Игровые объекты">
+      <div id="fleet"></div>
+      <div id="posts"></div>
+      <button type="button" class="prop station world-item" id="station" data-action="station" aria-controls="inspector" aria-expanded="false">
+        <span class="prop-art" aria-hidden="true"></span>
+        <span class="prop-label"><i aria-hidden="true"></i> Подстанция</span>
+      </button>
+      <button type="button" class="prop gate world-item" id="gate" data-action="gate" aria-controls="inspector" aria-expanded="false">
+        <span class="prop-art" aria-hidden="true"></span>
+        <span class="prop-label" id="gate-label"><i aria-hidden="true"></i><span id="gate-text">Ворота</span></span>
+      </button>
+      <div id="departures" class="departure-board" hidden></div>
+    </div>
+
+    <p class="hint" id="message" role="status"></p>
+    <section class="inspector" id="inspector" hidden aria-labelledby="inspector-title"></section>
+    <section class="result" id="result" hidden aria-labelledby="result-title"></section>
     <noscript>Для игры нужно включить JavaScript.</noscript>
   </main>
 </body>
