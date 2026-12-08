@@ -1,0 +1,15 @@
+{
+  "slot_hours": 1,
+  "posts": 1,
+  "tariffs": [1, 1, 5, 7],
+  "station_limits": [20, 20, 20, 15],
+  "buses": [
+    {"id": "A", "departure": 5, "max_power": 20, "initial_energy": 10, "target_energy": 25, "capacity": 50, "efficiency": 0.8},
+    {"id": "B", "departure": 5, "max_power": 25, "initial_energy": 10, "target_energy": 25, "capacity": 50, "efficiency": 1}
+  ],
+  "scenarios": [
+    {"id": "on_time", "probability": 0.6, "arrivals": {"A": 1, "B": 2}},
+    {"id": "b_late", "probability": 0.25, "arrivals": {"A": 1, "B": 3}},
+    {"id": "both_late", "probability": 0.15, "arrivals": {"A": 2, "B": 3}}
+  ]
+}
