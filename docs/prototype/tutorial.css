@@ -71,17 +71,17 @@
   bottom: max(16px, 3.2vh);
   display: flex;
   align-items: end;
-  width: min(560px, calc(100% - 32px));
+  width: min(648px, calc(100% - 32px));
   min-height: 158px;
   pointer-events: none;
 }
-.coach[data-step="0"], .coach[data-step="1"] { left: auto; right: max(16px, 3.2vw); }
+.coach[data-step="0"], .coach[data-step="1"], .coach[data-align="right"] { left: auto; right: max(16px, 3.2vw); }
 .coach-portrait {
   position: absolute;
   left: 0;
   bottom: 0;
-  width: 134px;
-  height: 194px;
+  width: 172px;
+  height: 235px;
   object-fit: cover;
   object-position: center top;
   mask-image: linear-gradient(0deg, transparent, #000 19%);
@@ -89,9 +89,9 @@
 }
 .coach-card {
   position: relative;
-  width: calc(100% - 122px);
-  margin-left: 122px;
-  padding: 13px 15px 14px;
+  width: calc(100% - 151px);
+  margin-left: 151px;
+  padding: 15px 18px 17px;
   background: #14283f;
   border: 1px solid #85b4c7;
   border-radius: 12px;
@@ -112,23 +112,25 @@
   rotate: 45deg;
 }
 .coach-heading { min-height: 34px; display: flex; justify-content: space-between; gap: 5px; align-items: center; }
-.coach-name { font-size: .84rem; font-weight: 700; color: var(--amber); }
+.coach-name { font-size: .95rem; font-weight: 700; color: var(--amber); }
 .coach-exit { align-self: start; color: var(--muted); }
-.coach-progress { display: flex; align-items: center; gap: 8px; margin: 0 0 11px; font-size: .78rem; color: var(--muted); }
-.coach-progress progress { display: block; width: 74px; height: 7px; accent-color: var(--mint); }
-.coach-dialogue h2 { margin: 0 0 5px; font-size: 1.03rem; }
-.coach-dialogue p { margin: 0; font-size: .92rem; line-height: 1.45; color: #dbe8f5; }
-.coach-next { margin-top: 9px; }
+.coach-progress { display: flex; align-items: center; gap: 10px; margin: 0 0 11px; font-size: .86rem; color: var(--muted); }
+.coach-progress progress { display: block; width: 104px; height: 8px; accent-color: var(--mint); }
+.coach-dialogue h2 { margin: 0 0 5px; font-size: 1.23rem; }
+.coach-dialogue p { margin: 0; font-size: 1.05rem; line-height: 1.42; color: #dbe8f5; }
+.coach-next { margin-top: 10px; min-height: 49px; padding-inline: 14px; }
 
 @media (max-width: 760px) {
   .start-menu { align-content: start; padding-top: clamp(50px, 14vh, 160px); }
   .menu-bus { right: 4%; bottom: 12%; width: min(67vw, 430px); }
   .coach { left: 10px; right: 10px; width: auto; bottom: 8px; min-height: 0; }
-  .coach[data-step="0"], .coach[data-step="1"] { left: 10px; right: 10px; }
+  .coach[data-step="0"], .coach[data-step="1"], .coach[data-align="right"] { left: 10px; right: 10px; }
   .coach-portrait { width: 58px; height: 80px; bottom: 8px; }
   .coach-card { margin-left: 55px; width: auto; flex: 1; padding: 8px 9px; }
   .coach-progress { margin-bottom: 4px; }
   .coach-heading { min-height: 28px; }
+  .coach-name { font-size: .84rem; }
+  .coach-dialogue h2 { font-size: 1.03rem; }
   .coach-dialogue p { font-size: .84rem; }
   .scene.is-coaching .inspector[data-kind] { bottom: max(198px, 24vh); }
 }

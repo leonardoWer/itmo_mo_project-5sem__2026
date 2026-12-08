@@ -23,6 +23,16 @@
       setup: [[0, 0, 'A', 2], [0, 1, 'B', 1]],
     },
   ];
+  const campaign = [
+    { ...levels[0], objective: 'Выпусти рейс 24 к 02:00' },
+    { ...levels[1], setup: [], objective: 'Выпусти оба рейса вовремя' },
+    {
+      id: 'late', title: 'Поздний автобус', objective: 'Подготовь оба рейса. Рейс 61 вернётся в 02:00',
+      posts: 2, tariffs: [3, 1, 2, 4], limits: [12, 12, 12, 12], budget: 53,
+      buses: [makeBus('A', 10, 3, 10), { ...makeBus('B', 15, 4, 12), arrival: 2 }],
+      setup: [],
+    },
+  ];
   const hour = slot => String(slot).padStart(2, '0') + ':00';
   const emptyPlan = level => Array.from({ length: level.posts }, () => level.tariffs.map(() => null));
   function initialPlan(level) {
@@ -85,5 +95,32 @@
     return true;
   };
 
-  globalThis.Depot = { levels, hour, initialPlan, evaluate, moveBooking, annealingChance };
+  function defaultPower(level, plan, post, slot, bus) {
+    const forecast = evaluate(level, plan);
+    const remaining = bus.initial + bus.need - forecast.energy[bus.id][slot];
+    const room = level.limits[slot] - forecast.loads[slot] + (plan[post][slot]?.power ?? 0);
+    return Math.max(0, Math.min(bus.maxPower, remaining, room));
+  }
+
+  function settleHour(level, plan, slot) {
+    const preview = evaluate(level, plan);
+    const issues = preview.issues.filter(item => item.slot === slot);
+    // Если сеть не выдерживает настройку, защита отключает зарядку на этот час.
+    if (issues.length) for (const row of plan) {
+      if (row[slot]) row[slot].power = 0;
+    }
+    const completed = issues.length ? evaluate(level, plan) : preview;
+    const next = slot + 1;
+    for (const row of plan) {
+      const current = row[slot];
+      if (!current) continue;
+      const bus = level.buses.find(item => item.id === current.id);
+      if (next < bus.departure && completed.energy[bus.id][next] < bus.initial + bus.need) {
+        row[next] = { id: current.id, power: 0 };
+      }
+    }
+    return { issues, next, spent: completed.costs[next] };
+  }
+
+  globalThis.Depot = { levels, campaign, hour, initialPlan, evaluate, moveBooking, annealingChance, defaultPower, settleHour };
 })();

@@ -1,5 +1,5 @@
 (() => {
-  const { levels, hour, initialPlan, evaluate, moveBooking, annealingChance } = Depot;
+  const { levels, campaign, hour, initialPlan, evaluate, moveBooking, annealingChance, defaultPower, settleHour } = Depot;
   const byId = id => document.getElementById(id);
   const scene = byId('scene');
   const inspector = byId('inspector');
@@ -7,15 +7,23 @@
   const coach = byId('coach');
   const lessons = DepotTutorial;
   const segment = [[0, 0], [8, 0], [8, 12]];
+  const turnSeconds = 24;
   let state;
   let tick;
   let gesture;
   let lesson = null;
   let draggedPointer = false;
-  const formatCost = cost => `${cost} кр.`;
+  const plural = (number, words) => {
+    const digits = number % 100;
+    const last = digits % 10;
+    return words[digits >= 11 && digits <= 14 ? 2 : last === 1 ? 0 : last >= 2 && last <= 4 ? 1 : 2];
+  };
+  const formatCost = cost => `${cost} ${plural(cost, ['кредит', 'кредита', 'кредитов'])}`;
+  const formatCharge = amount => `${amount} ${plural(amount, ['единица', 'единицы', 'единиц'])} заряда`;
+  const canEdit = () => state.phase === 'plan' || state.phase === 'live';
   const icon = bus => `<span aria-hidden="true" class="route-icon ${bus.color}">${bus.icon}</span>`;
   const readyCount = forecast => forecast.departures.filter(item => !item.deficit).length;
-  const recordKey = level => `depot-best-${level.id}-v1`;
+  const recordKey = level => `depot-best-${level.id}-live-v1`;
 
   function loadRecord(level) {
     try { return JSON.parse(localStorage.getItem(recordKey(level))); }
@@ -38,20 +46,21 @@
   function start(index = 0, returnFocus = false) {
     clearInterval(tick);
     endGesture();
-    const level = levels[index];
+    const training = lesson !== null;
+    const level = (training ? levels : campaign)[index];
     const plan = initialPlan(level);
     const cost = evaluate(level, plan).cost;
     state = {
-      index, level, plan, slot: level.id === 'grid' ? 1 : 0, post: 0,
-      bus: null, panel: null, panelTrigger: null, phase: 'plan', time: 0, vertex: null,
-      history: [cost], best: cost, lastIncrease: null, record: loadRecord(level),
+      index, level, plan, slot: training && level.id === 'grid' ? 1 : 0, post: 0,
+      bus: null, panel: null, panelTrigger: null, phase: training ? 'plan' : 'briefing', time: 0, vertex: null,
+      history: [cost], best: cost, lastIncrease: null, record: loadRecord(level), outages: [],
     };
     scene.dataset.view = 'yard';
     byId('start-menu').hidden = true;
     fleet.replaceChildren();
     byId('result').replaceChildren();
     render();
-    if (returnFocus) findFocusable(lesson === null ? 'mission' : lessons[lesson].target)?.focus({ preventScroll: true });
+    if (returnFocus) findFocusable(training ? lessons[lesson].target : 'gate')?.focus({ preventScroll: true });
   }
 
   function advanceLesson() {
@@ -59,8 +68,7 @@
     if (!lessons[lesson].guide(state, forecast).next) return;
     if (lesson === lessons.length - 1) {
       lesson = null;
-      start(0);
-      findFocusable('bus-A')?.focus({ preventScroll: true });
+      start(0, true);
       return;
     }
     lesson += 1;
@@ -88,6 +96,7 @@
       if (lesson >= 3) targets.add(scene.querySelector('.shift-readings'));
       if (!inspector.hidden) targets.add(inspector);
       coach.dataset.step = lesson;
+      coach.dataset.align = lesson === 4 && guide.bus === 'A' ? 'right' : '';
       byId('coach-progress').value = lesson + 1;
       byId('coach-count').textContent = `${lesson + 1} из ${lessons.length}`;
       if (byId('coach-title').textContent !== step.title) byId('coach-title').textContent = step.title;
@@ -105,32 +114,51 @@
   function render(focus, { keepInspector = false } = {}) {
     const { level, slot, time, phase, panel } = state;
     const forecast = evaluate(level, state.plan);
-    const planning = phase === 'plan';
-    const currentHour = planning ? slot : time;
+    const currentHour = Math.min(slot, level.tariffs.length - 1);
     const issue = forecast.issues.find(item => item.slot === slot) || forecast.issues[0];
-    const displayedCost = planning ? forecast.cost : forecast.costs[time];
+    scene.dataset.phase = phase;
     scene.classList.toggle('dawn', time >= level.tariffs.length - 1);
     byId('mission').textContent = level.title;
-    byId('mission').disabled = phase === 'running';
     byId('mission').setAttribute('aria-expanded', panel === 'mission');
-    byId('clock').textContent = hour(time);
-    byId('cost').textContent = `${displayedCost} / ${level.budget}`;
-    byId('cost-label').textContent = planning ? 'План / бюджет · кр.' : 'Потрачено · кр.';
-    byId('cost').classList.toggle('bad', displayedCost > level.budget);
+    renderBoard(forecast, issue);
     const station = byId('station');
+    station.disabled = phase === 'briefing';
     station.classList.toggle('is-error', forecast.loads[currentHour] > level.limits[currentHour]);
     station.setAttribute('aria-expanded', panel === 'station');
     renderFleet(forecast, currentHour);
     renderPosts(forecast, currentHour);
     renderGate(forecast);
     renderHint(forecast, issue);
-    if (!keepInspector) renderInspector(forecast, issue);
+    if (!keepInspector) renderInspector(forecast);
     updatePostStatus(forecast);
     renderCoach(forecast);
     positionInspector();
     if (phase === 'done' && !byId('result').hasChildNodes()) renderResult(forecast);
     byId('result').hidden = phase !== 'done' || Boolean(panel);
     if (focus) findFocusable(focus)?.focus({ preventScroll: true });
+  }
+
+  function renderBoard(forecast, issue) {
+    const { level, phase, time, slot } = state;
+    const training = phase === 'plan';
+    const displayedCost = training ? forecast.cost : forecast.costs[time];
+    byId('objective').textContent = training ? '' : level.objective;
+    byId('clock').textContent = hour(training ? slot : time);
+    const balance = `${displayedCost} / ${level.budget}`;
+    if (byId('cost').textContent !== balance) byId('cost').textContent = balance;
+    byId('cost-label').textContent = training ? 'План и бюджет · кредитов' : 'Потрачено / бюджет · кредитов';
+    byId('cost').classList.toggle('bad', displayedCost > level.budget);
+    byId('board-live').hidden = phase !== 'live';
+    if (phase !== 'live') {
+      byId('clock-label').textContent = 'Время в депо';
+      return;
+    }
+    const cost = forecast.costs[time + 1] - displayedCost;
+    byId('tariff').textContent = `Цена за единицу — ${formatCost(level.tariffs[time])}`;
+    byId('hour-preview').textContent = issue ? 'Зарядка под угрозой' : `За этот час +${cost}`;
+    byId('hour-preview').classList.toggle('bad', Boolean(issue) || displayedCost + cost > level.budget);
+    byId('finish-hour').textContent = time === level.tariffs.length - 1 ? 'Закончить смену' : 'Закончить час';
+    updateCountdown();
   }
 
   function findFocusable(key) {
@@ -147,10 +175,13 @@
     if (!anchor) return;
     inspector.dataset.placement = '';
     const bounds = scene.getBoundingClientRect();
-    const target = anchor.getBoundingClientRect();
+    const target = (anchor.querySelector('.prop-art, .bus-art') || anchor).getBoundingClientRect();
     const coachBox = coach.hidden ? null : coach.querySelector('.coach-card').getBoundingClientRect();
-    const nearby = [...scene.querySelectorAll('.world-item:not([hidden])')].filter(item => item !== anchor)
-      .map(item => ({ box: item.getBoundingClientRect(), weight: item.classList.contains('coach-target') ? 1 : .06 }));
+    const nearby = [...scene.querySelectorAll('.world-item:not([hidden]), .shift-readings')].filter(item => item !== anchor)
+      .map(item => ({
+        box: (item.querySelector('.prop-art, .bus-art') || item).getBoundingClientRect(),
+        weight: item.matches('.coach-target, .shift-readings, .is-error') ? 1 : .13,
+      }));
     const width = inspector.offsetWidth;
     const height = inspector.offsetHeight;
     const centerX = (target.left + target.right) / 2;
@@ -194,7 +225,8 @@
         button.setAttribute('aria-controls', inspector.id);
         const art = level.id === 'anneal' && bus.id === 'A' ? 'lavender' : bus.color;
         button.innerHTML = `<span class="bus-art ${art}" aria-hidden="true"></span>
-          <span class="route-label">${icon(bus)} ${bus.number} <span class="battery" aria-hidden="true"><i></i></span></span>`;
+          <span class="route-label">${icon(bus)} ${bus.number} <span class="battery" aria-hidden="true"><b></b><i></i></span>
+          <span class="route-charge" aria-hidden="true"></span></span>`;
         fleet.append(button);
       }
       const post = plan.findIndex(row => row[at]?.id === bus.id);
@@ -204,13 +236,18 @@
       const current = forecast.energy[bus.id][time];
       const shown = phase === 'plan' ? charge : current;
       const target = bus.initial + bus.need;
+      const charging = phase === 'live' && post >= 0 && plan[post][at].power > 0;
+      const planned = charging && !forecast.issues.some(issue => issue.slot === time) ? forecast.energy[bus.id][time + 1] : shown;
+      button.querySelector('.route-charge').textContent = `${shown}/${target}`;
       button.style.setProperty('--charge', Math.min(100, 100 * shown / target) + '%');
+      button.style.setProperty('--expected', Math.min(100, 100 * planned / target) + '%');
       button.classList.toggle('is-docked', post >= 0 && !departing);
+      button.classList.toggle('is-charging', charging && planned > shown);
       button.classList.toggle('leaving', departing);
-      button.hidden = departed;
-      button.disabled = phase !== 'plan';
+      button.hidden = departed || (phase !== 'plan' && time < bus.arrival);
+      button.disabled = !canEdit() || (phase === 'live' && time >= bus.departure);
       button.setAttribute('aria-pressed', String(selected === bus.id));
-      button.setAttribute('aria-label', `Рейс ${bus.number}, ${bus.destination}, ${shown} из ${target} кВт·ч${phase === 'plan' ? ' к выезду' : ''}, выезд в ${hour(bus.departure)}`);
+      button.setAttribute('aria-label', `Рейс ${bus.number}, ${bus.destination}, заряд ${shown} из ${target}, выезд в ${hour(bus.departure)}`);
     }
   }
 
@@ -218,6 +255,7 @@
     const { level, plan } = state;
     const bus = level.buses.find(item => item.id === id);
     if (level.id === 'anneal') return plan[0].findIndex(item => !item);
+    if (state.phase === 'live') return !plan[post][state.time] && state.time >= bus.arrival && state.time < bus.departure ? state.time : -1;
     const eligible = at => at >= bus.arrival && at < bus.departure
       && (!plan[post][at] || plan[post][at].id === id);
     if (eligible(wanted) && plan[post][wanted]?.id !== id) return wanted;
@@ -232,25 +270,24 @@
       const issue = forecast.issues.some(item => item.posts.includes(index) && item.slot === at);
       const classes = ['prop post world-item', current ? 'is-on' : '', issue ? 'is-error' : ''];
       const bus = state.bus || gesture?.id;
-      if (phase === 'plan' && bus && suggestedDrop(index, bus) >= 0) classes.push('can-drop');
+      if (canEdit() && bus && suggestedDrop(index, bus) >= 0) classes.push('can-drop');
       return `<button class="${classes.join(' ')}" type="button" data-action="post" data-post="${index}" data-focus="post-${index}"
-        aria-controls="inspector" aria-expanded="${panel === 'post' && post === index}" ${phase === 'running' ? 'disabled' : ''}>
+        aria-controls="inspector" aria-expanded="${panel === 'post' && post === index}" ${phase === 'briefing' ? 'disabled' : ''}>
         <span class="prop-art" aria-hidden="true"></span><span class="prop-label"><i aria-hidden="true"></i> Пост ${index + 1}</span></button>`;
     }).join('');
   }
 
   function renderGate(forecast) {
-    const { level, phase, time, panel } = state;
+    const { phase, time, panel } = state;
     const gate = byId('gate');
-    const ready = readyCount(forecast) === level.buses.length && !forecast.issues.length && forecast.cost <= level.budget;
-    gate.disabled = phase === 'running';
-    gate.classList.toggle('is-ready', phase === 'plan' && ready);
-    gate.classList.toggle('is-error', phase === 'plan' && Boolean(forecast.issues.length));
-    gate.classList.toggle('needs-charge', phase === 'plan' && !ready && !forecast.issues.length);
+    const unsafe = forecast.issues.some(issue => issue.slot === state.slot);
+    gate.classList.toggle('is-ready', phase === 'briefing');
+    gate.classList.toggle('is-error', canEdit() && unsafe);
+    gate.classList.toggle('needs-charge', phase === 'plan' && !unsafe);
     gate.setAttribute('aria-expanded', panel === 'gate');
-    byId('gate-text').textContent = phase === 'running' ? 'Смена идёт' : phase === 'done' ? 'Итог смены' : ready ? 'Выпустить рейсы' : 'Проверить рейсы';
+    byId('gate-text').textContent = phase === 'briefing' ? 'Начать смену' : phase === 'done' ? 'Итог смены' : 'Табло выездов';
     const departureBoard = byId('departures');
-    const justLeft = phase === 'plan' ? [] : forecast.departures.filter(item => item.bus.departure === time);
+    const justLeft = time === 0 || phase === 'plan' ? [] : forecast.departures.filter(item => item.bus.departure === time);
     departureBoard.hidden = !justLeft.length;
     departureBoard.textContent = justLeft.map(item => `${item.bus.number} · ${item.deficit ? 'задержан' : item.bus.destination}`).join(' / ');
   }
@@ -272,9 +309,19 @@
     else if (planning && forecast.cost <= level.budget && readyCount(forecast) === level.buses.length) message = 'План готов. Открой ворота.';
     else if (planning && level.id === 'grid') message = 'Открой пост. Перенеси зарядку на дешёвый час.';
     else if (planning) message = 'Перетащи автобус на пост, чтобы занять свободный час.';
-    else if (phase === 'running') message = `На табло ${hour(time)}`;
+    else if (phase === 'briefing') message = 'Нажми «Начать смену» у ворот. Затем решай, кого заряжать в каждый час.';
+    else if (phase === 'live') {
+      const cost = forecast.costs[time + 1];
+      if (issue) message = 'Слишком большая нагрузка. Уменьши заряд на одном из постов, пока час не закончился.';
+      else if (state.feedback || state.lastEvent) message = state.feedback || state.lastEvent;
+      else if (bus) message = 'Поставь автобус на подсвеченный пост.';
+      else if (cost > level.budget) message = 'Эта зарядка выведет смену за бюджет. Уменьши заряд или дождись более низкой цены.';
+      else if (forecast.loads[time]) message = 'Заряд и расход изменятся в конце часа. Можно закончить час вручную на табло.';
+      else if (level.tariffs[time] > Math.min(...level.tariffs.slice(time))) message = 'Сейчас дорогой час. Поставь автобус на пост или подожди более низкую цену.';
+      else message = 'Перетащи автобус на пост. Если он уже на посту, нажми на стойку и задай заряд.';
+    }
     if (message !== el.textContent) el.textContent = message;
-    el.classList.toggle('bad', Boolean(planning && issue));
+    el.classList.toggle('bad', Boolean(issue && canEdit()));
   }
 
   function panelMarkup(title, content) {
@@ -282,7 +329,7 @@
       <button type="button" class="close" data-action="close" data-focus="close" aria-label="Закрыть">×</button></div>${content}`;
   }
 
-  function renderInspector(forecast, issue) {
+  function renderInspector(forecast) {
     const { level, panel, phase, bus: selected } = state;
     inspector.hidden = !panel;
     if (!panel) return;
@@ -295,26 +342,30 @@
         inspector.innerHTML = renderStation(forecast);
         break;
       case 'bus': {
-        const { bus, charge, deficit } = forecast.departures.find(item => item.bus.id === selected);
+        const { bus, charge } = forecast.departures.find(item => item.bus.id === selected);
+        const current = phase === 'plan' ? charge : forecast.energy[bus.id][state.time];
+        const missing = bus.initial + bus.need - current;
         inspector.innerHTML = panelMarkup(`${icon(bus)} ${bus.number} · ${bus.destination}`,
-          `<p>Выезд в ${hour(bus.departure)} · ${charge} из ${bus.initial + bus.need} кВт·ч</p>
-          <p class="meta">${deficit ? `Нужно ещё ${deficit} кВт·ч.` : 'Заряда хватит до выезда.'}</p>`);
+          `<p>Выезд в ${hour(bus.departure)} · заряд ${current} из ${bus.initial + bus.need}</p>
+          <p class="meta">${missing > 0 ? `До цели ещё ${formatCharge(missing)}.` : 'Заряда хватит до выезда.'}</p>`);
         break;
       }
       case 'gate': {
-        const rows = forecast.departures.map(({ bus, deficit }) =>
-          `<div class="departure-row"><strong>${icon(bus)} ${bus.number} · ${bus.destination}</strong><time>${hour(bus.departure)}</time>
-          <small class="${deficit ? 'warning' : 'positive'}">${deficit ? `△ Не хватает ${deficit} кВт·ч` : '✓ Рейс готов'}</small></div>`).join('');
-        inspector.innerHTML = panelMarkup('Табло у ворот', rows + (phase === 'plan' && lesson === null
-          ? `${issue ? `<p class="warning">${hour(issue.slot)} · ${issue.message}</p>` : ''}
-            <button type="button" id="run" class="primary" data-action="run">${issue ? 'К нарушению' : 'Запустить смену'}</button>`
-          : ''));
+        const rows = forecast.departures.map(({ bus, deficit }) => {
+          const label = phase !== 'plan' && state.time < bus.arrival ? `Вернётся в ${hour(bus.arrival)}`
+            : phase !== 'plan' && state.time >= bus.departure && !deficit ? '✓ Рейс вышел'
+            : deficit ? `△ Не хватает: ${formatCharge(deficit)}` : '✓ Заряда хватит';
+          return `<div class="departure-row"><strong>${icon(bus)} ${bus.number} · ${bus.destination}</strong><time>${hour(bus.departure)}</time>
+            <small class="${deficit ? 'warning' : 'positive'}">${label}</small></div>`;
+        }).join('');
+        inspector.innerHTML = panelMarkup('Табло у ворот', rows);
         break;
       }
       case 'mission':
-        inspector.innerHTML = panelMarkup('Задачи смены', `<div class="choices">${levels.map((item, index) =>
+        inspector.innerHTML = panelMarkup('Выбор уровня', `<div class="choices">${campaign.map((item, index) =>
           `<button class="choice" type="button" data-action="level" data-level="${index}" data-focus="level-${index}"
           ${item === level ? 'aria-current="true"' : ''}>${item.title}</button>`).join('')}</div>
+          ${state.record ? `<p class="meta">Лучший выезд: ${state.record.ready} из ${level.buses.length} за ${formatCost(state.record.cost)}.</p>` : ''}
           <div class="mission-actions">
             <button type="button" class="text-button" data-action="repeat">Начать заново</button>
             <button type="button" class="text-button" data-action="menu">Главное меню</button>
@@ -324,7 +375,7 @@
   }
 
   function linkedReservation(post, slot, bus) {
-    if (state.level.id !== 'grid' || slot !== 1) return null;
+    if (state.phase !== 'plan' || state.level.id !== 'grid' || slot !== 1) return null;
     const paidSlot = bus.id === 'A' ? 2 : 3;
     const fixedPost = bus.id === 'A' ? 0 : 1;
     const booking = state.plan[post][slot];
@@ -341,6 +392,20 @@
     const row = plan[post];
     const booking = row[slot];
     const bus = level.buses.find(item => item.id === booking?.id);
+    if (phase === 'live') {
+      if (!booking) return panelMarkup(`Пост ${post + 1} свободен`, '<p>Перетащи сюда автобус или выбери автобус и нажми на пост.</p>');
+      const current = forecast.energy[bus.id][state.time];
+      const maximum = Math.min(bus.maxPower, Math.max(0, bus.initial + bus.need - current));
+      return panelMarkup(`Пост ${post + 1} · рейс ${bus.number}`, `<p>Сейчас заряд ${current} из ${bus.initial + bus.need} · выезд в ${hour(bus.departure)}</p>
+        <div class="power-row">
+          <label for="power">Заряд за час</label>
+          <input type="range" id="power" min="0" max="${maximum}" step="1" value="${booking.power}">
+          <output id="power-readout" for="power">${booking.power}</output>
+        </div>
+        <p class="post-status" id="post-status" role="status"></p>
+        <button type="button" class="text-button" data-action="remove">Освободить пост</button>`);
+    }
+    if (phase !== 'plan') return panelMarkup(`Пост ${post + 1}`, '<p>Смена завершена.</p>');
     const hours = row.map((item, at) => {
       const error = forecast.issues.some(issue => issue.slot === at && issue.posts.includes(post));
       const vehicle = level.buses.find(candidate => candidate.id === item?.id);
@@ -349,7 +414,7 @@
         data-action="hour" data-post="${post}" data-slot="${at}" data-focus="hour-${at}" aria-pressed="${at === slot}"
         style="--power-level:${item ? 100 * item.power / vehicle.maxPower : 0}%" ${lesson === 1 ? 'disabled' : ''}
         aria-label="${hour(at)}, тариф ${level.tariffs[at]} кредита, ${vehicle ? 'рейс ' + vehicle.number + ', ' + item.power + ' кВт' : 'свободно'}">
-        <span>${hour(at)} · ${level.tariffs[at]} кр.</span><strong>${vehicle ? icon(vehicle) + ' ' : ''}${description}</strong></button>`;
+        <span>${hour(at)} · цена ${level.tariffs[at]}</span><strong>${vehicle ? icon(vehicle) + ' ' : ''}${description}</strong></button>`;
     }).join('');
     const linked = booking && linkedReservation(post, slot, bus);
     const power = phase === 'plan' && booking && !anneal
@@ -359,10 +424,10 @@
         ${linked ? `<p class="meta power-note">Перенос зарядки из ${hour(linked.paidSlot)} в ${hour(slot)}</p>` : ''}
         ${lesson === null ? '<button type="button" class="text-button" data-action="remove">Снять бронь</button>' : ''}` : '';
     const annealHint = lastIncrease > 0
-      ? `<p class="meta">Ход дороже на ${formatCost(lastIncrease)}. Отжиг примет его с шансом ${Math.round(100 * annealingChance(lastIncrease, 4))}% при T = 4 и ${Math.round(100 * annealingChance(lastIncrease, .5))}% при T = 0,5.</p>`
+      ? `<p class="meta">Ход дороже на ${formatCost(lastIncrease)}. Шанс принять его: ${Math.round(100 * annealingChance(lastIncrease, 4))}% при высокой температуре и ${Math.round(100 * annealingChance(lastIncrease, .5))}% при низкой.</p>`
       : '';
     const exercise = anneal
-      ? `<p>${state.history.slice(-5).join(' → ')} кр. · лучший ${formatCost(state.best)}</p>
+      ? `<p>${state.history.slice(-5).join(' → ')} · лучший план ${formatCost(state.best)}</p>
          ${annealHint || '<p class="meta">Выбери рейс, затем свободный час. Временное удорожание может освободить дешёвое окно.</p>'}`
       : (!booking && phase === 'plan' ? `<p class="meta">${selected ? 'Нажми на свободный час, чтобы поставить автобус.' : 'Выбери автобус, чтобы занять этот час.'}</p>` : '');
     const status = anneal ? '' : '<p class="post-status" id="post-status" role="status"></p>';
@@ -380,6 +445,18 @@
       cell.classList.toggle('bad', forecast.issues.some(item => item.slot === Number(cell.dataset.slot) && item.posts.includes(post)));
     }
     if (!status) return;
+    if (state.phase === 'live') {
+      const cost = booking.power * level.tariffs[slot];
+      const load = forecast.loads[slot];
+      const limit = level.limits[slot];
+      const overBudget = forecast.costs[slot + 1] > level.budget;
+      const message = issue ? `! Сеть выдержит ${limit}, посты просят ${load}. Если не убавить заряд, посты отключатся.`
+        : !booking.power ? 'Этот пост пока не заряжает.'
+        : `${overBudget ? '△ Сверх бюджета. ' : ''}В конце часа заряд +${booking.power}, расход +${formatCost(cost)}.`;
+      if (status.textContent !== message) status.textContent = message;
+      status.dataset.tone = issue ? 'bad' : overBudget ? 'warn' : booking.power ? 'good' : 'muted';
+      return;
+    }
     const load = `${forecast.loads[slot]}/${level.limits[slot]} кВт`;
     const message = issue ? `! ${issue.message} ${load}`
       : departure?.deficit ? `△ Рейсу ${departure.bus.number} не хватает ${departure.deficit} кВт·ч · сеть ${load}`
@@ -393,7 +470,7 @@
     const at = phase === 'plan' ? slot : Math.min(state.time, level.tariffs.length - 1);
     const load = forecast.loads[at];
     const limit = level.limits[at];
-    const gauge = `<p>${hour(at)} · ${load} / ${limit} кВт</p><div class="gauge ${load > limit ? 'bad' : ''}"
+    const gauge = `<p>${phase === 'plan' ? `${hour(at)} · ${load} / ${limit} кВт` : `Посты просят ${load} из ${limit} единиц за час`}</p><div class="gauge ${load > limit ? 'bad' : ''}"
       role="meter" aria-label="Нагрузка подстанции" aria-valuetext="${load} из ${limit} кВт" aria-valuenow="${Math.min(load, limit)}" aria-valuemin="0" aria-valuemax="${limit}">
       <i style="--load:${Math.min(100, load / limit * 100)}%"></i></div>`;
     if (level.id !== 'grid' || phase !== 'plan') return panelMarkup('Подстанция', gauge);
@@ -402,7 +479,7 @@
     const position = [['0%', '0%'], ['80%', '0%'], ['80%', '60%']][vertex];
     const explanations = [
       'Оба автобуса заряжаются в дорогих окнах. Кому выгоднее дать дешёвый час первым?',
-      'Рейс 24 берёт в 01:00 все нужные 8 кВт·ч и экономит 16 кр. Его заряд достиг цели.',
+      'Рейс 24 берёт в 01:00 весь нужный заряд и экономит 16 кредитов.',
       'Рейс 61 получает 12 кВт·ч. Общая мощность 8 + 12 = 20 кВт, доступный лимит исчерпан.',
     ];
     return panelMarkup('Симплекс · дешёвый час', gauge +
@@ -416,22 +493,43 @@
   }
 
   function renderResult(forecast) {
-    const { level, index, record } = state;
+    const { level, index, outages } = state;
     const ready = readyCount(forecast);
-    const success = ready === level.buses.length && forecast.cost <= level.budget;
-    byId('result').innerHTML = `<h2 tabindex="-1" id="result-title">${success ? 'Смена по плану' : 'Смена завершена'}</h2>
-      ${ready ? '<img src="art/station.webp" alt="Утренняя остановка у вокзала">' : ''}
-      <p>Рейсы ${ready}/${level.buses.length} · потрачено ${formatCost(forecast.cost)}
-      ${forecast.cost > level.budget ? ` · сверх бюджета ${formatCost(forecast.cost - level.budget)}` : ''}</p>
-      ${forecast.departures.filter(item => item.deficit).map(({ bus, deficit }) =>
-        `<p class="meta">Рейс ${bus.number} остался у ворот · не хватило ${deficit} кВт·ч.</p>`).join('')}
-      <p class="meta">Лучший результат · ${record.ready}/${level.buses.length} за ${formatCost(record.cost)}</p>
-      <div class="actions">${index + 1 < levels.length ? '<button type="button" class="primary" data-action="next">Следующая задача</button>' : ''}
-      <button type="button" class="secondary" data-action="repeat">Повторить смену</button></div>`;
+    const overflow = forecast.cost - level.budget;
+    const success = ready === level.buses.length && overflow <= 0;
+    const hasNext = index + 1 < campaign.length;
+    const result = byId('result');
+    result.dataset.outcome = success ? 'success' : 'failure';
+    const remaining = level.budget - forecast.cost;
+    const reasons = forecast.departures.map(({ bus, charge, deficit }) =>
+      `<li class="${deficit ? 'warning' : 'positive'}">${deficit ? '△' : '✓'} Рейс ${bus.number} · ${deficit
+        ? `остался в депо, заряд ${charge} из ${bus.initial + bus.need}` : `вышел вовремя в ${hour(bus.departure)}`}</li>`).join('');
+    const note = overflow > 0 ? `Сверх бюджета на ${formatCost(overflow)}.`
+      : success && remaining ? `Бюджет соблюдён. Осталось ${formatCost(remaining)}.` : 'Бюджет соблюдён.';
+    const cheapest = Math.min(...level.tariffs);
+    const cheapCharge = forecast.loads.reduce((total, load, at) => level.tariffs[at] === cheapest ? total + load : total, 0);
+    const takeaway = success ? (cheapCharge ? `По самой низкой цене набрано ${formatCharge(cheapCharge)}.` : '')
+      : outages.length ? 'В следующий раз убавь заряд на одном из постов, как только сеть перегрузится.'
+        : overflow > 0 ? 'Проверь цену на табло. Если до выезда есть время, перенеси часть зарядки на более дешёвый час.'
+          : 'Проверь время выезда у ворот и начни с рейса, который отправляется раньше.';
+    result.innerHTML = `<span class="result-mark" aria-hidden="true">${success ? '✓' : '!'}</span>
+      <h2 tabindex="-1" id="result-title">${success ? 'Отличная смена!' : ready === level.buses.length ? 'Бюджет превышен' : 'Не все рейсы вышли'}</h2>
+      ${success ? '<img src="art/station.webp" alt="Утренняя остановка у вокзала">' : ''}
+      <div class="result-stats"><div><strong>${ready} из ${level.buses.length}</strong><span>рейсов вышло</span></div>
+        <div><strong>${forecast.cost} из ${level.budget}</strong><span>кредитов потрачено</span></div></div>
+      <ul class="result-routes">${reasons}</ul>
+      <p class="${overflow > 0 ? 'warning' : 'meta'}">${note}</p>
+      ${outages.length ? `<p class="warning">В ${outages.map(hour).join(', ')} посты отключились из-за перегрузки.</p>` : ''}
+      ${takeaway ? `<p class="result-takeaway">${takeaway}</p>` : ''}
+      <div class="actions">
+        <button type="button" class="primary" data-action="${success ? (hasNext ? 'next' : 'menu') : 'repeat'}">${success
+          ? (hasNext ? 'Следующий уровень' : 'В главное меню') : 'Попробовать снова'}</button>
+        ${!success || hasNext ? '<button type="button" class="text-button" data-action="menu">Главное меню</button>' : ''}
+      </div>`;
   }
 
   function bookBus(id, post, slot) {
-    if (slot < 0 || state.phase !== 'plan') return false;
+    if (slot < 0 || !canEdit() || (state.phase === 'live' && slot !== state.time)) return false;
     if (lesson === 4 && lessons[lesson].guide(state).bus !== id) return false;
     const { plan, level } = state;
     const bus = level.buses.find(item => item.id === id);
@@ -447,8 +545,9 @@
       state.best = Math.min(state.best, cost);
     } else if (!old) {
       const origin = plan.findIndex(row => row[slot]?.id === id);
-      const power = origin >= 0 ? plan[origin][slot].power : level.id === 'intro' ? bus.need : 0;
-      if (origin >= 0) plan[origin][slot] = null;
+      const previous = origin >= 0 ? plan[origin][slot] : null;
+      if (previous) plan[origin][slot] = null;
+      const power = previous ? previous.power : state.phase === 'live' ? defaultPower(level, plan, post, slot, bus) : level.id === 'intro' ? bus.need : 0;
       plan[post][slot] = { id, power };
       state.vertex = null;
     }
@@ -456,42 +555,80 @@
     state.post = post;
     state.bus = null;
     state.feedback = '';
-    state.panel = level.id === 'anneal' ? 'post' : null;
+    state.lastEvent = '';
+    state.panel = level.id === 'anneal' || state.phase === 'live' ? 'post' : null;
     if (state.panel) state.panelTrigger = `post-${post}`;
     if (lesson === 0) lesson = 1;
     return true;
   }
 
   function runShift() {
-    const forecast = evaluate(state.level, state.plan);
-    const issue = forecast.issues[0];
-    if (issue) {
-      state.post = issue.posts[0];
-      state.slot = issue.slot;
-      state.panel = 'post';
-      state.panelTrigger = `post-${state.post}`;
-      render(`hour-${state.slot}`);
-      return;
-    }
-    state.phase = 'running';
+    if (state.phase !== 'briefing') return;
+    state.phase = 'live';
     state.panel = null;
-    state.bus = null;
-    render();
+    openHour();
+    render('bus-A');
+  }
+
+  function updateCountdown() {
+    if (state.phase !== 'live') return;
+    const remaining = Math.max(0, (state.deadline - performance.now()) / 1000);
+    const label = `До конца часа ${Math.ceil(remaining)} сек.`;
+    if (byId('clock-label').textContent !== label) byId('clock-label').textContent = label;
+    byId('turn-progress').max = turnSeconds;
+    byId('turn-progress').value = remaining;
+  }
+
+  function openHour() {
+    clearInterval(tick);
+    state.deadline = performance.now() + turnSeconds * 1000;
     tick = setInterval(() => {
-      state.time += 1;
-      if (state.time === state.level.tariffs.length) {
-        clearInterval(tick);
-        state.phase = 'done';
-        const ready = readyCount(forecast);
-        const cost = forecast.cost;
-        if (!state.record || ready > state.record.ready || (ready === state.record.ready && cost < state.record.cost)) {
-          state.record = { ready, cost };
-          try { localStorage.setItem(recordKey(state.level), JSON.stringify(state.record)); } catch {}
-        }
+      if (performance.now() >= state.deadline) advanceHour();
+      else updateCountdown();
+    }, 125);
+  }
+
+  function advanceHour() {
+    if (state.phase !== 'live') return;
+    clearInterval(tick);
+    const closing = state.time;
+    const { next, issues, spent } = settleHour(state.level, state.plan, closing);
+    const forecast = evaluate(state.level, state.plan);
+    state.time = next;
+    state.slot = next;
+    state.feedback = '';
+    state.lastEvent = '';
+    const hadGesture = Boolean(gesture?.ghost);
+    endGesture();
+    if (hadGesture) draggedPointer = true;
+    if (issues.length) {
+      state.outages.push(closing);
+      state.lastEvent = `В ${hour(closing)} посты отключились. На этот час зарядка сорвалась.`;
+    } else {
+      const arrived = state.level.buses.find(bus => bus.arrival === next);
+      const missed = forecast.departures.find(({ bus, deficit }) => deficit && bus.departure === next);
+      if (missed) state.lastEvent = `Рейс ${missed.bus.number} остался у ворот. Заряда не хватило.`;
+      else if (arrived) state.lastEvent = `Рейс ${arrived.number} вернулся. Поставь его на зарядку до ${hour(arrived.departure)}.`;
+    }
+    if (next === state.level.tariffs.length) {
+      state.phase = 'done';
+      state.panel = null;
+      state.bus = null;
+      const ready = readyCount(forecast);
+      if (!state.record || ready > state.record.ready || (ready === state.record.ready && spent < state.record.cost)) {
+        state.record = { ready, cost: spent };
+        try { localStorage.setItem(recordKey(state.level), JSON.stringify(state.record)); } catch {}
       }
-      render();
-      if (state.phase === 'done') byId('result-title').focus({ preventScroll: true });
-    }, 850);
+      render('result-title');
+    } else {
+      const focus = document.activeElement?.id === 'power' ? 'power' : undefined;
+      if (state.panel === 'bus' && !state.level.buses.some(bus => bus.id === state.bus && next < bus.departure)) {
+        state.panel = null;
+        state.bus = null;
+      }
+      openHour();
+      render(focus);
+    }
   }
 
   function openPanel(kind, trigger, keyboard) {
@@ -532,7 +669,6 @@
     const post = Number(button.dataset.post);
     const slot = Number(button.dataset.slot);
     const keyboard = event.detail === 0;
-    if (state.phase === 'running') return;
     state.feedback = '';
     const trigger = focus || button.id;
     switch (action) {
@@ -542,9 +678,8 @@
         openPanel(action, trigger, keyboard);
         break;
       case 'gate': {
-        const forecast = evaluate(state.level, state.plan);
         if (state.phase === 'done') closePanel();
-        else if (lesson === null && readyCount(forecast) === state.level.buses.length && forecast.cost <= state.level.budget && !forecast.issues.length) runShift();
+        else if (state.phase === 'briefing') runShift();
         else {
           state.bus = null;
           openPanel('gate', trigger, keyboard);
@@ -552,7 +687,7 @@
         break;
       }
       case 'bus': {
-        if (state.phase !== 'plan') return;
+        if (!canEdit()) return;
         const bookedPost = state.plan.findIndex(row => row[state.slot]?.id === id);
         if (state.bus === id) { closePanel(); return; }
         state.bus = id;
@@ -565,6 +700,7 @@
         break;
       }
       case 'post':
+        if (!canEdit()) return;
         if (state.bus && bookBus(state.bus, post, suggestedDrop(post, state.bus))) render(focusAfterBooking(trigger, keyboard));
         else {
           state.post = post;
@@ -596,10 +732,10 @@
       case 'remove':
         state.plan[state.post][state.slot] = null;
         state.vertex = null;
-        render(`hour-${state.slot}`);
+        render(state.phase === 'live' ? 'close' : `hour-${state.slot}`);
         break;
       case 'close': closePanel(); break;
-      case 'run': runShift(); break;
+      case 'hour-next': advanceHour(); break;
       case 'repeat': start(state.index, true); break;
       case 'level': start(Number(button.dataset.level), true); break;
       case 'next': start(state.index + 1, true); break;
@@ -607,17 +743,18 @@
   });
 
   inspector.addEventListener('input', event => {
-    if (event.target.id !== 'power' || state.phase !== 'plan') return;
+    if (event.target.id !== 'power' || !canEdit()) return;
     const booking = state.plan[state.post][state.slot];
     const bus = state.level.buses.find(item => item.id === booking.id);
     const linked = linkedReservation(state.post, state.slot, bus);
     booking.power = event.target.valueAsNumber;
     if (linked) linked.later.power = bus.need - booking.power;
     state.vertex = null;
-    byId('power-readout').textContent = `${booking.power} кВт`;
+    byId('power-readout').textContent = state.phase === 'live' ? booking.power : `${booking.power} кВт`;
     const changed = linked ? [state.slot, linked.paidSlot] : [state.slot];
     for (const at of changed) {
       const cell = inspector.querySelector(`[data-slot="${at}"]`);
+      if (!cell) continue;
       const power = state.plan[state.post][at].power;
       cell.querySelector('strong').innerHTML = icon(bus) + ' ' + power + ' кВт';
       cell.style.setProperty('--power-level', (100 * power / bus.maxPower) + '%');
@@ -668,7 +805,7 @@
   scene.addEventListener('pointerdown', () => { draggedPointer = false; }, { capture: true });
   fleet.addEventListener('pointerdown', event => {
     const button = event.target.closest('.bus');
-    if (!button || state.phase !== 'plan' || !event.isPrimary || event.button !== 0) return;
+    if (!button || button.disabled || !canEdit() || !event.isPrimary || event.button !== 0) return;
     gesture = { button, id: button.dataset.id, pointerId: event.pointerId, x: event.clientX, y: event.clientY };
     button.setPointerCapture(event.pointerId);
   });
