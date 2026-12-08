@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1095" viewBox="0 0 1000 1095" role="img" aria-labelledby="title">
+  <title id="title">Схема двухфазного симплекс-метода</title>
+  <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#263544"/></marker></defs>
+  <style>text { font: 17px Arial, sans-serif; fill: #152537; text-anchor: middle; dominant-baseline: middle } .title { font-size: 24px; font-weight: bold } .label { font-size: 15px; paint-order: stroke; stroke: white; stroke-width: 6px; stroke-linejoin: round } .arrow { stroke: #263544; stroke-width: 1.8; fill: none; marker-end: url(#arrow) } .node { fill: #f0f6fc; stroke: #263544; stroke-width: 1.8 } .decision { fill: #fff5dc } .terminal { fill: #e4f6ed }</style>
+  <rect width="100%" height="100%" fill="white"/>
+  <text class="title" x="500" y="34">Схема двухфазного симплекс-метода</text>
+  <path class="arrow" d="M388 110 L388 135"/>
+  <path class="arrow" d="M388 191 L388 216"/>
+  <path class="arrow" d="M388 274 L388 302"/>
+  <path class="arrow" d="M554 349 L632 349"/>
+  <text class="label" x="595" y="335">Да</text>
+  <path class="arrow" d="M795 378 L795 414"/>
+  <path class="arrow" d="M956 459 L978 459 L978 208 L941 208"/>
+  <text class="label" x="963" y="430">Нет</text>
+  <path class="arrow" d="M795 182 L795 148"/>
+  <path class="arrow" d="M795 504 L795 529"/>
+  <text class="label" x="817" y="516">Да</text>
+  <path class="arrow" d="M795 583 L795 640 L572 640"/>
+  <path class="arrow" d="M388 396 L388 612"/>
+  <text class="label" x="413" y="481">Нет</text>
+  <path class="arrow" d="M388 668 L388 694"/>
+  <path class="arrow" d="M553 740 L642 740"/>
+  <text class="label" x="599" y="725">Нет</text>
+  <path class="arrow" d="M795 767 L795 810"/>
+  <path class="arrow" d="M388 786 L388 811"/>
+  <text class="label" x="410" y="798">Да</text>
+  <path class="arrow" d="M388 867 L388 888"/>
+  <path class="arrow" d="M553 932 L641 932"/>
+  <text class="label" x="600" y="918">Нет</text>
+  <path class="arrow" d="M795 959 L795 1004"/>
+  <path class="arrow" d="M388 976 L388 1010"/>
+  <text class="label" x="410" y="992">Да</text>
+  <path class="arrow" d="M206 1040 L87 1040 L87 740 L223 740"/>
+  <rect class="node terminal" x="301" y="66" width="174" height="44" rx="22"/>
+  <text x="388" y="88">Начало</text>
+  <polygon class="node" points="235,135 565,135 541,191 211,191"/>
+  <text x="388" y="163">Матрица A, границы b, цель c</text>
+  <rect class="node process" x="204" y="216" width="368" height="58" rx="0"/>
+  <text x="388" y="235">Собрать таблицу и стартовый базис</text>
+  <text x="388" y="255">с добавочными переменными</text>
+  <polygon class="node decision" points="388,302 554,349 388,396 222,349"/>
+  <text x="388" y="339">Нужны искусственные</text>
+  <text x="388" y="359">переменные?</text>
+  <rect class="node subprocess" x="632" y="320" width="326" height="58" rx="0"/>
+  <path d="M646 320 V378" stroke="#263544" stroke-width="1.8"/>
+  <path d="M944 320 V378" stroke="#263544" stroke-width="1.8"/>
+  <text x="795" y="339">Фаза I. Минимизировать сумму</text>
+  <text x="795" y="359">искусственных переменных</text>
+  <polygon class="node decision" points="795,414 956,459 795,504 634,459"/>
+  <text x="795" y="449">Минимум</text>
+  <text x="795" y="469">равен нулю?</text>
+  <rect class="node process" x="642" y="529" width="306" height="54" rx="0"/>
+  <text x="795" y="556">Вывести искусственные из базиса</text>
+  <rect class="node process" x="204" y="612" width="368" height="56" rx="0"/>
+  <text x="388" y="640">Фаза II. Восстановить исходную цель</text>
+  <polygon class="node decision" points="388,694 553,740 388,786 223,740"/>
+  <text x="388" y="730">Есть отрицательная</text>
+  <text x="388" y="750">приведённая стоимость?</text>
+  <rect class="node process" x="204" y="811" width="368" height="56" rx="0"/>
+  <text x="388" y="829">Выбрать входящий столбец</text>
+  <text x="388" y="849">по правилу Бланда</text>
+  <polygon class="node decision" points="388,888 553,932 388,976 223,932"/>
+  <text x="388" y="922">Есть положительный</text>
+  <text x="388" y="942">элемент столбца?</text>
+  <rect class="node process" x="206" y="1010" width="365" height="60" rx="0"/>
+  <text x="388" y="1030">Выбрать выходящую строку</text>
+  <text x="388" y="1050">и пересчитать таблицу</text>
+  <polygon class="node" points="666,713 948,713 924,767 642,767"/>
+  <text x="795" y="740">Выдать оптимальное решение</text>
+  <rect class="node terminal" x="710" y="810" width="170" height="44" rx="22"/>
+  <text x="795" y="832">Конец</text>
+  <polygon class="node" points="665,905 949,905 925,959 641,959"/>
+  <text x="795" y="932">Сообщить о неограниченности</text>
+  <rect class="node terminal" x="710" y="1004" width="170" height="44" rx="22"/>
+  <text x="795" y="1026">Конец</text>
+  <polygon class="node" points="673,182 941,182 917,234 649,234"/>
+  <text x="795" y="208">Сообщить о несовместности</text>
+  <rect class="node terminal" x="710" y="104" width="170" height="44" rx="22"/>
+  <text x="795" y="126">Конец</text>
+</svg>
