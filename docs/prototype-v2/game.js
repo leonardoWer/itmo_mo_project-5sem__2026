@@ -57,7 +57,7 @@
     if (state.control) return makeProblem(3, 2, false, state.completed);
     if (!company) return makeProblem(1, 1, false, state.completed);
     const p = Company.makeProblem(company, state.completed, state.pin, state.inactiveRoutes);
-    if (state.disruption === 'delay') p.buses.find(bus => bus.id === 'B').arrival = 2;
+    if (company.night === 7) p.buses.find(bus => bus.id === 'B').arrival = state.disruption === 'delay' ? 2 : 1;
     if (state.disruption === 'break') p.availability = p.availability.map((posts, hour) => hour >= 1 ? posts - 1 : posts);
     return p;
   }
@@ -677,7 +677,7 @@
       state.searchProblem = revised;
       state.notice = (state.disruption === 'delay' ? 'Рейс B задержался. Возврат в 02:00.' : 'Пост ' + p.posts + ' отключился до конца ночи.')
         + ' Уже потрачено ' + money(state.spent) + '. Было за будущие часы ' + money(previous.cost - state.spent)
-        + ', новый прогноз ' + money(state.run.best.cost) + '. Утверди обновлённый план.';
+        + ', новый прогноз ' + money(state.run.best.cost) + '. Заряд · ' + revised.buses.map(bus => bus.id + ' ' + number(revised.charge[bus.id]) + ' кВт·ч').join(', ') + '. Утверди обновлённый план.';
       state.approved = null;
       state.hotComparison = null;
       state.panel = 'plan';

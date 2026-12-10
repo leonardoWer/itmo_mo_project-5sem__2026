@@ -220,7 +220,7 @@ button.post { width: 100%; text-align: left; }
 .pin-tools select { width: 100%; min-height: 48px; color: var(--text); background: #20394c; border: 1px solid var(--line); border-radius: 8px; padding: .35rem; font: inherit; }
 button.primary.risk { background: var(--red); border-color: var(--red); color: #381b20; }
 .section-head { display: flex; align-items: start; justify-content: space-between; gap: .5rem; margin-bottom: .65rem; }
-.section-head .quiet { min-height: 42px; font-size: .82rem; }
+.section-head .quiet { min-height: 44px; font-size: .82rem; }
 .drawer h2:focus { outline: none; }
 .plan { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: .38rem; margin-block: .65rem; }
 .hour { padding: .4rem; border: 1px solid var(--line); border-radius: 9px; min-width: 0; background: #102135; }
