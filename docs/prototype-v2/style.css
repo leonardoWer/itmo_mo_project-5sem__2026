@@ -156,6 +156,12 @@ button.landmark:hover img { transform: translateY(-4px); }
 .landmark-shop { --x: 13%; --y: 44%; }
 .landmark-routes.scenery { --x: 88%; --y: 45%; }
 .scenery, .bus { pointer-events: none; }
+button.bus { pointer-events: auto; cursor: pointer; }
+.route-selected { color: var(--mint); background: #244b4a; border-radius: 4px; }
+.post, .roster-row { min-height: 44px; }
+button.post { width: 100%; text-align: left; }
+.roster-row { text-align: left; }
+.author-credit + button { margin-top: .5rem; }
 .scenery span:not(.signal) { opacity: .8; }
 .bus { width: clamp(116px, 14vw, 270px); min-height: 110px; z-index: 4; }
 .bus img { width: 100%; height: clamp(58px, 11.6vh, 147px); object-fit: contain; filter: drop-shadow(0 14px 7px #040b14ad); transition: filter .2s, transform .2s; }
