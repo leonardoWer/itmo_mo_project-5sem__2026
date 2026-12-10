@@ -6,19 +6,16 @@
   <meta name="theme-color" content="#101b2c">
   <title>Ночная смена V2 — директор депо</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="../versions.css?v=1">
   <script src="simplex.js" defer></script>
   <script src="model.js" defer></script>
   <script src="game.js" defer></script>
+  <script src="../versions.js?v=1" data-version="prototype-v2" defer></script>
 </head>
 <body>
   <header class="masthead">
     <div class="top wrap">
       <a class="brand" href="./index.html"><span class="brand-icon" aria-hidden="true">⚡</span> Ночная смена</a>
-      <nav aria-label="Версии игры">
-        <a href="../mini-game/index.html">Последний рейс</a>
-        <a href="../prototype/index.html">Прототип V1</a>
-        <a href="./index.html" aria-current="page">Прототип V2</a>
-      </nav>
       <button type="button" class="quiet reset" data-action="reset">Начать заново</button>
     </div>
     <div id="board" class="board wrap" aria-label="Табло депо"></div>

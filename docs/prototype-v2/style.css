@@ -48,9 +48,7 @@ button[aria-pressed="true"] { border-color: var(--mint); color: var(--mint); }
 .masthead { position: sticky; top: 0; z-index: 3; background: #111f31; border-bottom: 1px solid var(--line); }
 .top { display: flex; gap: .75rem; align-items: center; justify-content: space-between; padding-block: .4rem; }
 .top a { display: inline-flex; gap: .48rem; align-items: center; padding: .45rem .7rem; text-decoration: none; }
-.top nav { display: flex; flex-wrap: wrap; gap: .25rem; }
-.top nav a { color: var(--muted); font-size: .88rem; }
-.top a[aria-current], .top a:hover { background: #20344d; color: var(--mint); }
+.top a:hover { background: #20344d; color: var(--mint); }
 .brand { font-size: 1.17rem; white-space: nowrap; }
 .brand-icon { color: var(--mint); }
 .reset { font-size: .85rem; }
@@ -58,7 +56,7 @@ button[aria-pressed="true"] { border-color: var(--mint); color: var(--mint); }
 .board strong, .board small { display: block; }
 .board strong { font-size: 1rem; }
 .board .cash strong { color: var(--mint); font-size: 1.25rem; line-height: 1.2; }
-.workspace { display: grid; gap: .95rem; padding-block: .95rem 2rem; }
+.workspace { display: grid; gap: .95rem; padding-block: .95rem 3.75rem; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
 .scene {
   padding: clamp(1rem, 2vw, 2rem);
@@ -129,8 +127,6 @@ summary { display: list-item; width: fit-content; }
   .board > :last-child strong, .board > :last-child small { display: inline; }
   .board > :last-child small { margin-right: .4rem; }
   .top { flex-wrap: wrap; }
-  .top nav { order: 2; width: 100%; }
-  .top nav a { min-height: 44px; padding: .35rem .5rem; }
   .scene { background-position: center; }
   .inspection { scroll-margin-top: 235px; }
 }
