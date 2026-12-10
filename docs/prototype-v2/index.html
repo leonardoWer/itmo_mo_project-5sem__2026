@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b2c">
+  <title>Ночная смена V2 — директор депо</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="simplex.js" defer></script>
+  <script src="model.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="top wrap">
+      <a class="brand" href="./index.html"><span class="brand-icon" aria-hidden="true">⚡</span> Ночная смена</a>
+      <nav aria-label="Версии игры">
+        <a href="../mini-game/index.html">Последний рейс</a>
+        <a href="../prototype/index.html">Прототип V1</a>
+        <a href="./index.html" aria-current="page">Прототип V2</a>
+      </nav>
+      <button type="button" class="quiet reset" data-action="reset">Начать заново</button>
+    </div>
+    <div id="board" class="board wrap" aria-label="Табло депо"></div>
+  </header>
+  <main class="wrap workspace">
+    <section class="scene panel" aria-labelledby="shift-title">
+      <div id="scene-copy"></div>
+      <div id="fleet" class="fleet" aria-label="Автобусы смены"></div>
+    </section>
+    <div class="desktop">
+      <section id="schedule" class="panel schedule" aria-labelledby="plan-title"></section>
+      <section id="desk" class="panel desk" aria-labelledby="desk-title"></section>
+    </div>
+    <section id="inspection" class="panel inspection" aria-labelledby="inspection-title" hidden></section>
+  </main>
+  <p id="announcement" class="sr-only" role="status"></p>
+</body>
+</html>

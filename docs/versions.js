@@ -4,6 +4,7 @@
   const versions = [
     { id: 'mini-game', label: 'Последний рейс', entry: 'mini-game/index.html' },
     { id: 'prototype', label: 'Прототип депо', entry: 'prototype/index.html' },
+    { id: 'prototype-v2', label: 'Ночная смена V2', entry: 'prototype-v2/index.html' },
     { id: 'release', label: 'Релиз · позже' },
   ];
   const menu = document.createElement('div');
