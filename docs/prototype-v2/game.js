@@ -1,54 +1,89 @@
 'use strict';
 
 (() => {
-  const { STAFF, POST_PRICE, EPS, makeProblem, search, evaluate, forecast, settle, executeHour } = Depot;
+  const { STAFF, EPS, makeProblem, search, evaluate, forecast, settle, executeHour } = Depot;
   const byId = id => document.getElementById(id);
   const number = value => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(Math.abs(value) < EPS ? 0 : value);
   const money = value => number(value) + ' кр.';
   const signed = value => (value > EPS ? '+' : '') + money(value);
   const clock = hour => String(hour).padStart(2, '0') + ':00';
   const empty = { entries: [], cost: 0 };
-  const sprites = { A: 'mint', B: 'amber', C: 'lavender' };
-  const titles = ['', 'Первый выпуск', 'Срочный рейс', 'Городской контракт'];
+  const sprites = { A: 'mint', B: 'amber', C: 'lavender', D: 'amber' };
   const art = '../prototype/art/';
-  const panels = { plan: 'schedule', routes: 'desk', equipment: 'desk', staff: 'desk' };
+  const panels = { plan: 'schedule', routes: 'desk', equipment: 'desk', staff: 'desk', shop: 'desk' };
   let state;
   let snapshot;
   let playing = false;
   let learning = false;
+  const saveKey = 'night-shift-v2-company';
+  let saved = readSave();
+  let parked = null;
 
-  function begin(shift = 1, cash = 8, posts = 1, staff = 'regular', core = 0, mode = null, seed = shift === 1 ? 252 : 42) {
-    snapshot = { shift, cash, posts, staff, core, mode, seed };
+  function readSave() {
+    try {
+      const value = JSON.parse(localStorage.getItem(saveKey));
+      if (value && Number.isInteger(value.night) && value.night > 0 && Number.isFinite(value.cash) &&
+          Number.isInteger(value.fatigue) && value.fatigue >= 0 && value.fatigue <= Company.HOT_RECOVERY &&
+          Array.isArray(value.assets) && value.assets.every(id => Object.hasOwn(Company.CATALOG, id)) &&
+          new Set(value.assets).size === value.assets.length && Object.hasOwn(STAFF, value.staff)) return value;
+    } catch { /* Хранилище зависит от настроек браузера. */ }
+    return null;
+  }
+
+  function checkpoint(company) {
+    saved = company;
+    try { localStorage.setItem(saveKey, JSON.stringify(company)); } catch {}
+  }
+
+  function beginCompany(company) {
+    begin(company.cash, company.staff, Company.contractInfo(company).seed);
+    state.company = company;
+    state.shop = 'equipment';
+    state.pin = null;
+    state.inactiveRoutes = [];
+  }
+
+  function begin(cash = 8, staff = 'regular', seed = 252) {
+    snapshot = { cash };
     state = {
-      ...snapshot, urgent: false, hot: false, completed: [], spent: 0, disruption: null,
+      cash, staff, seed, hot: false, completed: [], spent: 0, disruption: null,
       run: null, approved: null, result: null, panel: null, inspect: null, notice: '',
-      tutorialDone: false, executing: false,
-      cityOffer: shift === 3, finished: false, hotComparison: null
+      tutorialDone: false, executing: false, hotComparison: null
     };
   }
 
-  function problem(posts = state.posts, urgent = state.urgent) {
-    const p = makeProblem(state.shift, posts, urgent, state.completed, state.disruption);
-    if (state.mode === 'tariff') p.tariffs = [5, 1, 7];
+  function problem() {
+    if (!state.company) return makeProblem(1, 1, false, state.completed);
+    const p = Company.makeProblem(state.company, state.completed, state.pin, state.inactiveRoutes);
+    if (state.disruption) p.availability = p.availability.map((posts, hour) => hour >= 1 ? posts - 1 : posts);
     return p;
   }
 
   function calculate(options = {}) {
-    const { posts = state.posts, urgent = state.urgent, staff = state.staff, hot = state.hot, initial } = options;
-    return search(problem(posts, urgent), state.seed, STAFF[staff], hot, initial);
+    const { hot = !state.company && state.hot, initial } = options;
+    return search(problem(), state.seed, STAFF[state.staff], hot, initial);
   }
 
   function recalculate() {
+    const previous = state.company && state.hot ? state.run?.best : null;
     state.run = calculate();
+    const p = problem();
+    if (previous && Depot.validBookings(p, previous.entries) && (!p.pin || previous.entries.some(entry =>
+      entry.bus === p.pin.bus && entry.hour === p.pin.hour && entry.post === p.pin.post))) {
+      const retained = evaluate(p, previous.entries);
+      if (retained.score < state.run.best.score - EPS) state.run.best = retained;
+    }
     state.hotComparison = null;
+    state.partialApproved = false;
   }
 
   function currentPlan() {
     return state.approved ?? state.run?.best ?? empty;
   }
 
-  function financial(plan = currentPlan(), p = problem(), cash = state.cash, staff = state.staff) {
-    return settle(p, plan, cash, state.spent, STAFF[staff], state.hot);
+  function financial(plan = currentPlan(), p = problem()) {
+    if (state.company) return Company.settlement(state.company, p, plan, state.spent);
+    return settle(p, plan, state.cash, state.spent, STAFF[state.staff], state.hot);
   }
 
   function nextEvent() {
@@ -57,14 +92,15 @@
     const boundaries = [p.tariffs.length, ...p.buses.flatMap(bus => [bus.arrival, bus.departure])];
     if (disruptionPending()) boundaries.push(1);
     const time = Math.min(...boundaries.filter(value => value > hour));
-    const label = disruptionPending() && time === 1 ? 'Связь с депо' :
+    const label = disruptionPending() && time === 1 ? 'Проверка второго поста' :
       p.buses.filter(bus => bus.departure === time || bus.arrival === time)
         .map(bus => bus.id + (bus.departure === time ? ' выезжает' : ' в депо')).join(' · ') || 'Закрытие смены';
     return { time, label };
   }
 
   function disruptionPending() {
-    return ['break', 'delay'].includes(state.mode) && !state.disruption;
+    const company = state.company;
+    return company && !state.disruption && company.night >= 8 && (company.night - 8) % 6 === 0 && Company.owns(company, 'post');
   }
 
   function announce(message) {
@@ -82,8 +118,7 @@
   }
 
   function renderBoard(p, outcome) {
-    const next = state.finished ? 'Кампания завершена'
-      : state.result ? 'Смена закрыта' : state.cityOffer ? 'Ответ городу' : clock(nextEvent().time) + ' · ' + nextEvent().label;
+    const next = state.result ? 'Ночь закрыта' : clock(nextEvent().time) + ' · ' + nextEvent().label;
     const readiness = outcome.outcomes.map(bus => bus.id + ' ' + clock(bus.departure) + (bus.departure <= p.start
       ? (bus.ready ? ' ✓' : ' ×') : state.run ? (bus.ready ? ' ✓' : ' !') : '')).join(' · ');
     byId('board').innerHTML = metric('Касса', money(state.cash), 'cash')
@@ -94,32 +129,31 @@
   }
 
   function renderScene(p, outcome) {
+    const company = state.company;
     const yard = byId('yard');
-    yard.dataset.shift = state.shift;
-    yard.dataset.sky = state.result || state.finished ? 'dawn' : p.start > 0 ? 'late' : 'night';
-    const copy = learning ? 'Подготовь два автобуса и выпусти их по плану диспетчерской.'
-      : state.mode === 'tariff' ? 'Окупится ли найм на дорогом тарифе? Сравни прогноз у Катушки.'
-      : state.shift === 1 ? 'Четыре обязательных выезда за две смены. Цель по кассе — 12 кр.'
-        : state.shift === 2 ? 'У ворот ждёт предложение срочного рейса.'
-          : 'Город ждёт два одновременных выезда в 02:00.';
-    byId('scene-copy').innerHTML = '<p class="kicker">' + (learning ? 'Пробная смена'
-      : state.shift <= 2 ? 'Смена ' + state.shift + ' из 2' : 'Дополнительная смена')
-      + '</p><h1 id="shift-title">' + titles[state.shift] + '</h1><p class="scene-copy">' + copy + '</p>';
-    const target = learning && !state.tutorialDone && !state.result
-      ? (!state.run ? 'plan' : !state.hot && !state.approved ? 'staff' : null) : null;
-    function landmark(panel, name, status, image, highlight = false) {
+    yard.dataset.sky = state.result ? 'dawn' : p.start > 0 ? 'late' : 'night';
+    const copy = company?.reached ? 'Городской парк открыт. Поддерживай выезды и резерв кассы.'
+      : company ? 'Выпусти четыре рейса за ночь и сохрани ' + Company.RESERVE + ' кр. в кассе.'
+      : 'Подготовь два автобуса и выпусти их по плану диспетчерской.';
+    byId('scene-copy').innerHTML = '<p class="kicker">' + (company
+      ? 'Автопарк ' + Company.fleetSize(company) + '/4 · Действующие рейсы ' + p.buses.length + '/4' : 'Пробная смена')
+      + '</p><h1 id="shift-title">' + (company ? 'Твоё депо' : 'Первый выпуск') + '</h1><p class="scene-copy">' + copy + '</p>';
+    const target = !state.run ? 'plan' : learning && !state.hot && !state.approved ? 'staff' : null;
+    function landmark(panel, name, status, image, highlight = false, interactive = true) {
       const selected = state.panel === panel;
-      return '<button type="button" class="landmark' + (target === panel ? ' tutorial-target' : '') + '" data-action="open-' + panel
-        + '" aria-controls="' + panels[panel] + '" aria-expanded="' + selected + '">'
+      const css = 'landmark landmark-' + panel + (target === panel ? ' tutorial-target' : '');
+      const opening = interactive ? '<button type="button" class="' + css + '" data-action="open-' + panel
+        + '" aria-controls="' + panels[panel] + '" aria-expanded="' + selected + '">' : '<div class="' + css + ' scenery">';
+      return opening
         + (image ? '<img alt="" src="' + art + image + '.webp">' : '<span class="plan-illustration" aria-hidden="true"><i></i><i></i><i></i></span>')
-        + '<span class="signal' + (highlight ? ' alert' : '') + '" aria-hidden="true"></span><span>' + name
-        + '<small>' + status + '</small></span></button>';
+        + (interactive ? '<span class="signal' + (highlight ? ' alert' : '') + '" aria-hidden="true"></span>' : '') + '<span>' + name
+        + '<small>' + status + '</small></span>' + (interactive ? '</button>' : '</div>');
     }
 
     const assignments = currentPlan().entries.filter(entry => entry.hour === p.start && entry.power > EPS);
     const failure = state.disruption === 'break';
     const available = p.availability[Math.min(p.start, p.tariffs.length - 1)];
-    const posts = Array.from({ length: state.posts }, (_, index) => {
+    const posts = Array.from({ length: p.posts }, (_, index) => {
       const active = assignments.find(entry => entry.post === index);
       const offline = index >= available;
       return '<div class="yard-post" style="--x:' + (index ? 69 : 51) + '%;--mobile-x:' + (index ? 66 : 34)
@@ -128,31 +162,46 @@
         + (offline ? ' · отключён' : active ? ' · ' + number(active.power) + ' кВт' : '') + '</small></div>';
     }).join('');
     byId('yard-objects').innerHTML =
-      landmark('equipment', 'Подстанция', failure ? 'Авария' : available + ' ' + (available === 1 ? 'пост' : 'поста') + ' · ' + p.limit + ' кВт', 'substation', failure)
-      + landmark('staff', 'Катушка', state.hot ? 'Поиск на высокой T' : STAFF[state.staff].name, 'foreman')
-      + landmark('plan', 'Пульт смены', state.result ? 'Итоги' : state.run ? 'Брони и мощность' : 'Построить план')
-      + landmark('routes', 'Ворота', state.shift === 2 && !state.urgent && editable() ? 'Предложение C' : 'Рейсы и договоры', 'gate')
+      (company
+        ? landmark('shop', company.night > 1 ? 'Управление депо' : 'Подстанция',
+          failure ? 'Второй пост отключён' : company.night > 1 ? 'Техника · рейсы · команда' : '1 пост · 3 кВт',
+          'substation', failure, company.night > 1)
+        : landmark('staff', 'Катушка', state.hot ? 'Поиск на высокой T' : STAFF[state.staff].name, 'foreman'))
+      + landmark('plan', 'Пульт смены', state.result ? 'Касса и выезды' : state.run ? 'Брони и мощность' : 'Начни здесь')
+      + landmark('routes', 'Ворота', 'Выезд на линию', 'gate', false, false)
       + posts;
 
-    byId('fleet').innerHTML = outcome.outcomes.map((bus, index) => {
+    const roster = ['A', 'B', ...['C', 'D'].filter(id => company && Company.owns(company, 'bus' + id))];
+    const fleet = byId('fleet');
+    fleet.dataset.size = roster.length;
+    const mobileX = index => (roster.length === 4 ? 13 : 17) + index * (roster.length === 4 ? 24 : 32);
+    fleet.innerHTML = roster.map((id, index) => {
+      const bus = outcome.outcomes.find(item => item.id === id);
+      if (!bus) {
+        return '<div class="bus is-parked' + (id === 'D' ? ' bus-d' : '') + '" data-route="' + id
+          + '" style="--x:' + (15 + index * (roster.length === 4 ? 21 : 29)) + '%;--y:68%;--mobile-x:' + mobileX(index)
+          + '%;--mobile-y:62%"><img alt="" src="' + art + 'bus-' + sprites[id] + '.webp"><span class="bus-name">Автобус '
+          + id + '</span><span class="bus-status">' + (Company.owns(company, 'route' + id) ? 'На стоянке' : 'Ждёт лицензию') + '</span></div>';
+      }
       const departed = bus.departure <= p.start;
       const assignment = assignments.find(entry => entry.bus === bus.id);
       const away = !departed && bus.arrival > p.start;
       const charging = assignment && state.approved;
-      const position = departed && bus.ready ? [88 - index * 10, 64 - index * 7]
-        : away ? [87, 67 + index * 2]
-          : assignment && state.approved ? [assignment.post ? 70 : 51, 70] : [21 + index * 29, 68];
+      const position = departed && bus.ready ? [90 - index * 12, 64 - index * 5]
+        : away ? [20 + index * (roster.length === 4 ? 23 : 30), 66]
+          : assignment && state.approved ? [assignment.post ? 70 : 51, 70] : [15 + index * (roster.length === 4 ? 21 : 29), 68];
       const status = departed ? (bus.ready ? 'В городе' : 'Срыв рейса')
         : away ? (state.disruption === 'delay' ? 'Задержка · ' : 'Вернётся · ') + clock(bus.arrival)
           : charging ? 'На посту ' + (assignment.post + 1) + ' · ' + number(assignment.power) + ' кВт'
             : number(p.charge[bus.id]) + ' / ' + bus.need + ' кВт·ч';
       const css = departed ? (bus.ready ? 'is-departed' : 'is-missed') : away ? 'is-late' : charging ? 'is-charging' : '';
-      return '<button type="button" class="bus ' + css + '" data-action="open-routes" data-route="' + bus.id
-        + '" aria-controls="desk" aria-expanded="' + (state.panel === 'routes') + '" style="--x:' + position[0]
-        + '%;--y:' + position[1] + '%;--mobile-x:' + (17 + index * 33) + '%;--mobile-y:' + (departed && bus.ready ? 54 : 62)
+      return '<div class="bus ' + css + (bus.id === 'D' ? ' bus-d' : '') + '" data-route="' + bus.id
+        + '" style="--x:' + position[0]
+        + '%;--y:' + position[1] + '%;--mobile-x:' + mobileX(index)
+        + '%;--mobile-y:' + (departed && bus.ready ? 54 : 62)
         + '%"><img alt="" src="' + art + 'bus-' + sprites[bus.id] + '.webp"><span class="bus-name">Рейс '
         + bus.id + ' · ' + clock(bus.departure) + '</span><progress value="' + p.charge[bus.id] + '" max="' + bus.need
-        + '" aria-label="Фактический заряд рейса ' + bus.id + '"></progress><span class="bus-status">' + status + '</span></button>';
+        + '" aria-label="Фактический заряд рейса ' + bus.id + '"></progress><span class="bus-status">' + status + '</span></div>';
     }).join('');
   }
 
@@ -167,9 +216,10 @@
         + ' кр./кВт·ч' + (done ? ' · факт' : '') + '</small></div>'
         + Array.from({ length: p.posts }, (_, post) => {
           const entry = entries.find(item => item.post === post);
-          const changed = !done && changes.some(item => item.hour === hour && item.post === post);
+          const pinned = !done && p.pin?.hour === hour && p.pin?.post === post;
+          const changed = pinned || (!done && changes.some(item => item.hour === hour && item.post === post));
           const offline = post >= p.availability[hour];
-          return '<div class="post ' + (offline ? 'off' : changed ? 'changed' : '') + '"><small>Пост ' + (post + 1)
+          return '<div class="post ' + (offline ? 'off' : changed ? 'changed' : '') + '"><small>' + (pinned ? 'Приоритет · ' : '') + 'Пост ' + (post + 1)
             + '</small><strong>' + (offline ? 'Отключён' : entry ? entry.bus + ' · ' + number(entry.power) + ' кВт' : 'Свободен')
             + '</strong></div>';
         }).join('')
@@ -181,12 +231,7 @@
 
   function renderSchedule(p, outcome) {
     let body;
-    if (state.finished) body = '<h3>Кампания завершена</h3><p>Обязательные выезды ' + state.core + '/4 · Итоговая касса ' + money(state.cash) + '.</p>';
-    else if (state.result) body = resultView();
-    else if (state.cityOffer) body = '<p>Город платит ' + money(14) + ' за два выезда. A нужно 3 кВт·ч, B вернётся ко второму часу и требует 2 кВт·ч.</p>'
-      + (state.posts < 2 ? '<p class="notice">Контракт закрыт. В первом часу A получит максимум 2 кВт·ч. Во втором A и B одновременно нужен пост.</p>' : '')
-      + '<div class="actions">' + (state.posts > 1 ? btn('grid', 'Прогноз сети · 3 и 4 кВт') : '')
-      + (state.posts > 1 ? btn('city-decline', 'Завершить игру') : '') + '</div>';
+    if (state.result) body = resultView();
     else if (!state.run) body = '<p class="dim">Диспетчерская готовит план.</p>';
     else {
       const partial = outcome.outcomes.filter(bus => !bus.ready);
@@ -194,25 +239,33 @@
         + (partial.length ? 'Частичный план · под угрозой ' + partial.map(bus => bus.id).join(', ')
           : 'Все принятые рейсы успевают по плану') + '</p>'
         + planGrid(p, currentPlan(), { completed: state.completed })
-        + '<p class="dim">Энергия ' + money(outcome.energy) + ' · Прогноз кассы ' + money(outcome.closing) + '</p>'
+        + (state.company ? campaignPlan(p, outcome) : '<p class="dim">Энергия ' + money(outcome.energy) + ' · Прогноз кассы ' + money(outcome.closing) + '</p>')
         + '<div class="actions">' + (state.approved && !p.start ? btn('revise', 'Изменить решение') : '')
         + btn('why', 'Почему такой план?', { pressed: state.inspect === 'why' })
-        + (p.start ? btn('trace', 'Шаг расчёта', { pressed: state.inspect === 'trace' }) : '') + '</div>';
+        + (!state.company && p.start ? btn('trace', 'Шаг расчёта', { pressed: state.inspect === 'trace' }) : '') + '</div>';
     }
     byId('schedule').innerHTML = '<div class="section-head"><div><h2 id="plan-title" tabindex="-1">'
-      + (state.result || state.finished ? 'Итог смены' : state.cityOffer ? 'Предложение города' : 'План зарядки')
-      + '</h2><small>' + clock(p.start) + ' · ' + (state.result || state.finished ? 'Расчёт закрыт' : state.approved ? 'План утверждён' : 'Время на паузе')
+      + (state.result ? 'Итог смены' : 'План зарядки')
+      + '</h2><small>' + clock(p.start) + ' · ' + (state.result ? 'Расчёт закрыт' : state.approved ? 'План утверждён' : 'Время на паузе')
       + '</small></div>' + btn('close-panel', 'Закрыть', { kind: 'quiet' }) + '</div>' + body;
   }
 
   function resultView() {
     const { result } = state;
-    const coreGoal = state.core === 4 && state.cash >= 12;
-    const header = learning ? 'Пробный выезд завершён' : state.cash < 0 ? 'Депо обанкротилось'
-      : state.mode === 'tariff' ? 'Проверка найма завершена'
-      : state.shift === 2 ? (coreGoal ? 'Цель выполнена' : 'Цель двух смен пока не выполнена')
-      : state.shift === 3 ? (result.outcomes.every(bus => bus.ready) ? 'Городской контракт выполнен' : 'Городской контракт закрыт со срывом')
-      : 'Первый выпуск завершён';
+    if (state.company) {
+      const won = state.company.reached && result.outcomes.length === 4 && result.outcomes.every(bus => bus.ready)
+        && result.closing >= Company.RESERVE;
+      const bankrupt = state.cash < 0;
+      const exits = result.outcomes.filter(bus => bus.ready).length;
+      return '<h3 class="' + (bankrupt ? 'bad' : 'good') + '">' + (bankrupt ? 'Депо обанкротилось'
+        : won ? 'Цель достигнута' : 'Выезды ' + exits + ' из ' + result.outcomes.length) + '</h3>'
+        + (won && !bankrupt ? '<p>Депо смогло выпустить четыре рейса за ночь и сохранить резерв. Можно продолжить работу.</p>' : '')
+        + '<p>Изменение кассы за ночь ' + signed(state.cash - snapshot.cash) + '.</p>'
+        + (state.company.night === 1 ? '<p>Следующей ночью откроется управление депо. Сравни содержание, срок выезда и мощность сети перед покупкой.</p>' : '')
+        + campaignRoster(result, problem()) + campaignLedger(result)
+        + '<div class="actions">' + (!bankrupt ? btn('next', 'Открыть следующую ночь', { kind: 'primary' }) : btn('menu', 'В главное меню')) + '</div>';
+    }
+    const header = 'Пробный выезд завершён';
     const rows = [
       ['Касса на старте', money(snapshot.cash)], ['Пост и найм', '−' + money(state.invested)],
       ['Оплата рейсов', '+' + money(result.revenue)], ['Электричество', '−' + money(result.energy)],
@@ -221,118 +274,141 @@
       ['Остаток', '<strong>' + money(state.cash) + '</strong>']
     ];
     return '<h3 class="' + (state.cash < 0 ? 'bad' : 'good') + '">' + header + '</h3>'
-      + (state.shift === 2 ? '<p>Обязательные выезды ' + state.core + '/4 · Касса ' + money(state.cash) + ' из 12 кр.</p>' : '')
       + '<dl class="numbers">' + rows.map(([label, amount]) => '<dt>' + label + '</dt><dd>' + amount + '</dd>').join('') + '</dl>'
-      + '<div class="actions">' + (learning
-        ? (state.tutorialDone ? btn('start', 'Начать основную игру', { kind: 'primary' }) : '') + btn('trace', 'Шаг расчёта')
-        : (state.cash >= 0 && !state.finished && state.shift < 3 && state.mode !== 'tariff'
-        ? btn('next', state.shift === 1 ? 'Ко второй смене' : 'Посмотреть городской контракт', { kind: 'primary' }) : '')
-      + btn('replay', 'Переиграть смену') + btn('trace', 'Шаг расчёта', { pressed: state.inspect === 'trace' })
-      + (state.shift === 1 && !state.mode ? btn('tariff-replay', 'Проверить найм на дорогом тарифе') : '')
-      + (state.shift === 2 && state.posts === 2 && !state.mode ? btn('break-replay', 'Проверить смену с поломкой') : '')
-      + (state.shift === 3 && !state.mode ? btn('delay-replay', 'Проверить смену с задержкой') : '')
-      + (state.mode ? btn('regular-replay', 'Вернуться к обычной смене') : '')) + '</div>';
+      + '<div class="actions">' + (state.tutorialDone ? btn('start', 'Начать основную игру', { kind: 'primary' }) : '')
+      + btn('trace', 'Шаг расчёта') + '</div>';
   }
 
   function editable() {
-    return !state.result && !state.cityOffer && !state.approved && !state.completed.length && !state.finished;
+    return !state.result && !state.approved && !state.completed.length && !state.executing;
   }
 
-  function routePanel(p, outcome) {
-    const list = outcome.outcomes.map(bus => '<div class="box charge"><img alt="" src="' + art + 'bus-' + sprites[bus.id]
-      + '.webp"><div><h3>Рейс ' + bus.id
-      + ' · ' + money(bus.pay) + '</h3><small>Возврат ' + clock(bus.arrival) + ' · Выезд ' + clock(bus.departure)
-      + '</small><p>Заряд к выезду ' + (state.run || state.result ? number(bus.total) + ' / ' : '') + bus.need + ' кВт·ч'
-      + (state.run || state.result ? '<strong class="' + (bus.ready ? 'good' : 'warn') + '"> · '
-        + (bus.departure <= p.start ? (bus.ready ? 'выехал' : 'сорван') : (bus.ready ? 'успеет' : 'не успеет')) + '</strong>' : '')
-      + '</p></div></div>').join('');
-    const urgent = state.shift === 2 && editable()
-      ? '<div class="box"><h3>Срочный рейс C</h3><p>Оплата 9 кр. · Штраф 2 кр.</p><small>02:00 выезд · 2 кВт·ч за второй час. Отказ освобождает час в графике для B.</small>'
-        + '<div class="actions">' + btn('urgent', state.urgent ? 'Отказаться от C' : 'Взять рейс C', { pressed: state.urgent }) + '</div>'
-        + '<p><small>Прогноз кассы: без C ' + money(financial(calculate({ urgent: false }).best, problem(state.posts, false)).closing)
-        + ' · с C ' + money(financial(calculate({ urgent: true }).best, problem(state.posts, true)).closing) + '</small></p></div>' : '';
-    return '<p class="dim">Штраф за срыв принятого рейса · 2 кр.</p>' + list + urgent;
+  function campaignRoster(outcome, p) {
+    return '<div class="roster">' + outcome.outcomes.map(bus => {
+      const status = bus.ready ? (bus.departure <= p.start ? 'Выехал' : 'Успеет')
+        : (bus.departure <= p.start ? 'Сорван' : 'Не успевает');
+      return '<div class="roster-row"><div><strong>' + bus.id + ' · ' + bus.title + '</strong><small>' + clock(bus.arrival)
+        + '–' + clock(bus.departure) + ' · нужно ' + bus.need + ' кВт·ч</small></div><div><strong class="' + (bus.ready ? 'good' : 'warn')
+        + '">' + status + '</strong><small>' + number(bus.total) + '/' + bus.need + ' кВт·ч · '
+        + (bus.ready ? '+' + money(bus.pay) : '−' + money(bus.fine)) + '</small></div></div>';
+    }).join('') + '</div>';
   }
 
-  function equipmentPanel() {
-    return '<div class="box"><h3>Зарядные посты · ' + state.posts + '</h3><p>До 2 кВт на пост · 3 кВт на всё депо.</p>'
-      + (state.posts === 1 ? '<small>Второй пост стоит 5 кр. и нужен для городского контракта.</small>' : '<small>Второй пост остаётся у депо в следующих сменах.</small>')
-      + '<div class="actions">' + (state.shift === 2 && editable() && state.posts === 1
-        ? btn('compare', 'Сравнить покупку', { pressed: state.inspect === 'compare' }) : '')
-      + (state.shift === 3 && state.posts === 2 && (state.cityOffer || !state.disruption)
-        ? btn('grid', 'Сравнить 3 и 4 кВт', { pressed: state.inspect === 'grid' }) : '') + '</div></div>'
-      + '<div class="box"><h3>Городской контракт</h3><p>Два выезда · Оплата до 14 кр.</p><small>'
-      + (state.posts < 2 ? 'Закрыт. Во втором часу A и B одновременно нужен пост.' : 'Есть два поста. Контракт доступен после второй смены.')
-      + '</small></div>';
+  function campaignLedger(result) {
+    const spent = state.result ? state.invested : snapshot.cash - state.cash;
+    const rows = [
+      ['Касса к началу', money(snapshot.cash)], ['Покупки и поиск', '−' + money(spent)],
+      ['Оплата выездов', '+' + money(result.revenue)], ['Штрафы', '−' + money(result.penalty)],
+      ['Электричество', '−' + money(result.energy)], ['Содержание депо', '−' + money(result.fixed)],
+      ...(result.salary ? [['Оклад', '−' + money(result.salary)]] : []),
+      ...(result.recovery ? [['Восстановление команды', '−' + money(result.recovery)]] : []),
+      ['Касса к утру', '<strong>' + money(result.closing) + '</strong>']
+    ];
+    return '<dl class="numbers">' + rows.map(([label, amount]) => '<dt>' + label + '</dt><dd>' + amount + '</dd>').join('') + '</dl>';
   }
 
-  function dispatchPanel() {
-    if (!editable() && !(state.run && !state.approved && !state.result && !state.finished)) {
-      return '<div class="box"><h3>' + STAFF[state.staff].name + ' · в штате</h3><p>Оклад ' + money(STAFF[state.staff].salary) + ' за смену.</p></div>';
+  function campaignPlan(p, outcome) {
+    const company = state.company;
+    const canEdit = editable();
+    const pin = p.pin ? p.pin.bus + '-' + p.pin.hour : '';
+    const input = canEdit ? '<details class="pin-tools"><summary>Задать приоритет брони</summary>'
+      + '<p>Закрепи один рейс за постом №1. Отжиг ищет остальные брони, симплекс решает, сколько кВт дать. Закреплённое место занято даже при 0 кВт.</p>'
+      + '<label for="priority">Рейс и начало часа</label><select id="priority"><option value="">Без приоритета</option>'
+      + Company.pinOptions(p).map(choice => {
+        const key = choice.bus + '-' + choice.hour;
+        return '<option value="' + key + '"' + (key === pin ? ' selected' : '') + '>' + choice.bus + ' · ' + clock(choice.hour)
+          + ' · ' + p.tariffs[choice.hour] + ' кр./кВт·ч</option>';
+      }).join('') + '</select></details>' : '';
+    return campaignRoster(outcome, p) + '<details><summary>Как сложится касса · ' + money(outcome.closing) + '</summary>'
+      + campaignLedger(outcome) + '</details>' + input + (Company.owns(company, 'audit') ? diagnostic(p, outcome)
+        : canEdit && company.night > 1 ? '<div class="box purchase"><h3>Расчётное бюро</h3><p>Покажет дефицит мощности и цену горячего поиска до оплаты.</p>'
+          + '<div class="actions">' + btn('asset-audit', 'Открыть за 2 кр.', { disabled: Boolean(Company.gate(company, 'audit')) })
+          + '</div></div>' : '');
+  }
+
+  function diagnostic(p, outcome) {
+    const gap = Company.windowGap(p);
+    const candidate = editable() && !state.hot && !state.company.fatigue
+      ? calculate({ hot: true, initial: state.run.initial }).best : null;
+    const hot = candidate && (candidate.score <= currentPlan().score + EPS ? candidate : currentPlan());
+    const netGain = hot ? financial(hot, p).closing - outcome.closing - Company.HOT_PRICE - Company.HOT_RECOVERY : 0;
+    return '<div class="box purchase"><h3>Расчётное бюро</h3>'
+      + (gap ? '<p class="warn">' + clock(gap.from) + '–' + clock(gap.to) + ' · Рейсам ' + gap.critical.map(bus => bus.id).join(', ')
+        + ' нужно ' + number(gap.demand) + ' кВт·ч. Посты и сеть пропустят максимум ' + number(gap.capacity)
+        + ' кВт·ч. Дефицит минимум ' + number(gap.gap) + ' кВт·ч сохраняется при любом отжиге.</p>'
+        : '<p>По окнам зарядки явного дефицита мощности нет. Если план срывает рейс, проверь закреплённую бронь или сравни ход поиска.</p>')
+      + (hot ? '<p>Горячий расчёт · счёт ' + money(hot.cost + state.spent) + ' · изменение ' + signed(hot.cost + state.spent - outcome.energy)
+        + (hot.deficit > EPS ? ' · дефицит ' + number(hot.deficit) + ' кВт·ч' : '')
+        + '. С учётом оплаты и восстановления эффект для кассы ' + signed(netGain) + '.</p>'
+        + '<p class="' + (netGain > EPS ? 'good' : 'warn') + '">' + (netGain > EPS ? 'По этому расчёту запуск окупится.'
+          : gap ? 'Сначала устрани ограничение мощности. Высокая температура его не изменит.'
+            : 'По этому расчёту запуск не окупится. Сравни другую бронь или сохрани кассу.') + '</p>' : '')
+      + '<div class="actions">' + btn('trace', 'Журнал отжига и симплекса') + '</div></div>';
+  }
+
+  function renderDesk() {
+    if (state.company) {
+      renderCompanyDesk();
+      return;
     }
-    const hotControl = !state.approved && !state.hot && state.run && !state.result && !state.cityOffer
-      ? '<div class="box"><h3>Внеплановый поиск</h3><small>За 1 кр. стартовая температура вырастет до 8. Неудачный поиск тоже войдёт в расходы.</small><div class="actions">'
-        + btn('hot', 'Наорать · 1 кр.', { kind: 'danger' }) + '</div></div>' : '';
-    return hotControl + (learning ? '' : '<p class="dim">Диспетчерская делает до 24 попыток за запуск. Найм действует и в следующих сменах.</p>'
-      + Object.entries(STAFF).filter(([id]) => state.staff === 'regular' || id === state.staff).map(([id, person]) => {
-        const candidate = calculate({ staff: id }).best;
-        const cost = id !== state.staff ? person.hire : 0;
-        const forecastCash = financial(candidate, problem(), state.cash - cost, id).closing;
-        return '<div class="box"><h3>' + person.name + (id === state.staff ? ' · в штате' : '') + '</h3><small>T = '
-          + number(person.temperature) + ' · охлаждение ×' + number(person.cooling) + ' · найм ' + money(person.hire)
-          + ' · оклад ' + money(person.salary) + '</small><p>Счёт ' + money(state.spent + candidate.cost)
-          + ' · Касса после смены ' + money(forecastCash) + '</p>'
-          + (id !== 'regular' && state.staff === 'regular' && editable() ? '<div class="actions">'
-            + btn('hire-' + id, 'Нанять за ' + money(cost), { disabled: state.cash < cost }) + '</div>' : '') + '</div>';
-      }).join(''))
-      + (state.hotComparison ? '<p class="notice">Обычный поиск ' + money(state.spent + state.hotComparison.before)
-        + ' · После запуска ' + money(state.spent + state.hotComparison.after) + ' · Доплата 1 кр.</p>' : '');
+    byId('desk').innerHTML = '<div class="section-head"><h2 id="desk-title" tabindex="-1">Семён «Катушка»</h2>'
+      + btn('close-panel', 'Закрыть', { kind: 'quiet' }) + '</div><div class="box"><p>Высокая температура даёт поиску шанс пройти через дорогой вариант.</p>'
+      + '<div class="actions">' + btn('hot', 'Наорать · 1 кр.', { kind: 'danger', disabled: state.hot || !state.run || !editable() })
+      + '</div></div>';
   }
 
-  function renderDesk(p, outcome) {
-    const titles = { routes: 'Ворота · рейсы', equipment: 'Подстанция', staff: 'Катушка · диспетчерская' };
-    byId('desk').innerHTML = '<div class="section-head"><h2 id="desk-title" tabindex="-1">' + titles[state.panel]
-      + '</h2>' + btn('close-panel', 'Закрыть', { kind: 'quiet' }) + '</div><div class="desk-body">'
-      + (state.panel === 'routes' ? routePanel(p, outcome)
-        : state.panel === 'equipment' ? equipmentPanel() : dispatchPanel()) + '</div>';
+  function companyItem(id, description) {
+    const company = state.company;
+    const asset = Company.CATALOG[id];
+    const reason = Company.gate(company, id);
+    return '<div class="box purchase"><h3>' + asset.title + '</h3><p>' + description + '</p><small>'
+      + money(asset.price) + (asset.upkeep ? ' при покупке · +' + money(asset.upkeep) + ' за ночь' : '') + '</small>'
+      + (Company.owns(company, id) ? '<p class="good">Уже в депо</p>'
+        : '<div class="actions">' + btn('asset-' + id, 'Купить · ' + money(asset.price), { disabled: !editable() || Boolean(reason) })
+          + '</div>' + (reason ? '<small>' + reason + '</small>' : '')) + '</div>';
+  }
+
+  function renderCompanyDesk() {
+    const company = state.company;
+    const tabs = [['equipment', 'Техника'], ['routes', 'Рейсы'], ['staff', 'Команда']];
+    const content = {
+      equipment: () => companyItem('post', 'Даёт ещё одно место зарядки. Оба поста делят общий лимит сети.')
+        + companyItem('grid', 'Увеличивает общий лимит с 3 до 4 кВт. Для одновременных 2 + 2 кВт нужны также два поста.'),
+      routes: () => companyItem('busC', 'Автобус для вокзального маршрута. Содержание начисляется и в простое.')
+        + routeContract('C', '01:00–02:00 · 2 кВт·ч · выручка 9 кр. · штраф 5 кр.')
+        + companyItem('busD', 'Автобус для маршрута на набережную. Для открытия рейса нужна лицензия.')
+        + routeContract('D', '01:00–02:00 · 2 кВт·ч · выручка 11 кр. · штраф 5 кр.'),
+      staff: () => '<div class="box"><h3>Диспетчер · ' + STAFF[company.staff].name + '</h3><p>Стартовая T '
+        + number(STAFF[company.staff].temperature) + ' · охлаждение ×' + number(STAFF[company.staff].cooling) + '</p></div>'
+        + '<div class="box purchase"><h3>Внеплановый поиск</h3><p>Поднять T до 8. Сразу −2 кр. Затем две ночи по −1 кр. за восстановление.'
+        + ' Повторный запуск в этот срок закрыт.</p>'
+        + (company.fatigue > 0 ? '<p class="warn">' + (state.hot ? 'Поиск проведён. ' : '')
+          + 'Восстановление · ' + Math.min(company.fatigue, Company.HOT_RECOVERY) + ' ноч.</p>' : '')
+        + '<div class="actions">' + btn('hot', 'Наорать · 2 кр.', { kind: 'danger',
+          disabled: !editable() || company.fatigue > 0 || state.cash < Company.HOT_PRICE }) + '</div></div>'
+        + companyItem('explorer', 'T = 3 · охлаждение ×0,8 · оклад 1 кр. за ночь.')
+        + companyItem('steady', 'T = 0,5 · охлаждение ×0,95 · оклад 1 кр. за ночь.')
+    };
+    byId('desk').innerHTML = '<div class="section-head"><div><h2 id="desk-title" tabindex="-1">Управление депо</h2>'
+      + '<small>Содержание ' + money(Company.upkeep(company)) + ' за ночь. Лицензия включает ежедневный рейс.</small></div>'
+      + btn('close-panel', 'Закрыть', { kind: 'quiet' }) + '</div><div class="shop-tabs" aria-label="Разделы управления">'
+      + tabs.map(([id, title]) => btn('shop-' + id, title, { pressed: state.shop === id })).join('') + '</div>' + content[state.shop]();
+  }
+
+  function routeContract(id, copy) {
+    const asset = 'route' + id;
+    if (!Company.owns(state.company, asset)) return companyItem(asset, copy);
+    const inactive = state.inactiveRoutes.includes(id);
+    return '<div class="box purchase"><h3>' + Company.CATALOG[asset].title + '</h3><p>' + copy + '</p>'
+      + '<p class="' + (inactive ? 'warn' : 'good') + '">' + (inactive ? 'На эту ночь снят с расписания' : 'Запланирован на эту ночь')
+      + '</p><small>За отказ до утверждения плана нет штрафа. Содержание автобуса остаётся.</small><div class="actions">'
+      + btn('route-' + id, inactive ? 'Вернуть в расписание' : 'Снять на эту ночь', { disabled: !editable() }) + '</div></div>';
   }
 
   function changedCells(a, b) {
     const key = item => item.hour + '/' + item.post + '/' + item.bus;
     return [...a.filter(item => !b.some(other => key(item) === key(other))),
       ...b.filter(item => !a.some(other => key(item) === key(other)))];
-  }
-
-  function comparisonCard(title, p, plan, fee = 0, changes = [], fullShift = false) {
-    const total = fullShift ? settle(p, plan, snapshot.cash, 0, STAFF[state.staff], state.hot)
-      : financial(plan, p, state.cash - fee);
-    return '<div class="box"><h3>' + title + '</h3>' + planGrid(p, plan, { compact: true, changes })
-      + '<p>Счёт ' + money(total.energy) + ' · Итог кассы ' + money(total.closing) + '</p>'
-      + '<p>' + total.outcomes.map(bus => bus.id + (bus.ready ? ' успеет' : ' сорвётся')).join(' · ') + '</p>'
-      + (fee ? '<small>Покупка ' + money(fee) + ' уже учтена в прогнозе.</small>' : '') + '</div>';
-  }
-
-  function compare() {
-    const before = calculate({ posts: 1 }).best;
-    const after = calculate({ posts: 2 }).best;
-    const changes = changedCells(before.entries, after.entries);
-    return '<p class="compare-note">Те же рейсы · До ' + Depot.ATTEMPTS + ' попыток · Один seed ' + state.seed + '</p>'
-      + '<div class="details-grid">' + comparisonCard('Сейчас', problem(1), before, 0, changes)
-      + comparisonCard('Со вторым постом', problem(2), after, POST_PRICE, changes) + '</div>'
-      + '<p>С двумя постами откроется городской контракт. Для A и B нужен общий второй час.</p>'
-      + '<div class="actions">' + btn('buy', 'Купить второй пост · 5 кр.', { kind: 'primary', disabled: state.cash < POST_PRICE }) + '</div>'
-      + (state.cash < POST_PRICE ? '<small>В кассе пока не хватает денег.</small>' : '');
-  }
-
-  function gridComparison() {
-    const p = makeProblem(3, 2, false);
-    const base = state.run?.best ?? search(p, state.seed, STAFF[state.staff]).best;
-    const upgraded = { ...p, limit: 4 };
-    const plan = evaluate(upgraded, base.entries);
-    return '<p class="compare-note">Брони одинаковые. Сравни, сколько энергии симплекс перенёс для рейса A в дешёвый час.</p>'
-      + '<div class="details-grid">' + comparisonCard('Подстанция сейчас · 3 кВт', p, base, 0, [], true)
-      + comparisonCard('Если усилить сеть до 4 кВт', upgraded, plan, 0, [], true) + '</div>'
-      + '<small>Это прогноз для будущего вложения. Касса и мощность депо не меняются.</small>';
   }
 
   function place(entry) {
@@ -355,9 +431,7 @@
       + '<p>Симплекс рассчитал кВт для каждой брони. Счёт за оставшийся заряд ' + money(base.cost) + ' → ' + money(best.cost)
       + (base.deficit > EPS || best.deficit > EPS ? ' · Дефицит ' + number(base.deficit) + ' → ' + number(best.deficit) + ' кВт·ч' : '')
       + (saturated.length ? ' · Сеть заполнена в ' + saturated.map(clock).join(', ') : '') + '.</p>'
-      + (state.hotComparison?.first ? '<p>При одинаковом первом предложении ' + state.hotComparison.first + '</p>' : '')
-      + (state.shift === 3 && state.posts === 2 && !state.disruption
-        ? '<div class="actions">' + btn('grid', 'Посмотреть, что даст сеть на 4 кВт') + '</div>' : '');
+      + (state.hotComparison?.first ? '<p>При одинаковом первом предложении ' + state.hotComparison.first + '</p>' : '');
   }
 
   function trace() {
@@ -394,28 +468,29 @@
     let action;
     let label;
     let caption;
-    if (state.finished) {
-      action = 'menu'; label = 'В главное меню'; caption = 'Кампания завершена · ' + money(state.cash) + ' в кассе';
+    if (state.result && state.company) {
+      action = state.cash < 0 ? 'menu' : 'next';
+      label = state.cash < 0 ? 'В главное меню' : 'Следующая ночь';
+      caption = 'Ночь закрыта · ' + money(state.cash) + ' в кассе';
     } else if (state.result) {
       action = learning && state.tutorialDone ? 'start' : 'open-plan';
       label = learning && state.tutorialDone ? 'К основной игре' : 'Итоги смены';
       caption = (learning ? 'Пробный выезд завершён' : 'Смена закрыта') + ' · Остаток ' + money(state.cash);
-    } else if (state.cityOffer) {
-      action = state.posts >= 2 ? 'city-accept' : 'city-decline';
-      label = state.posts >= 2 ? 'Принять контракт' : 'Завершить игру';
-      caption = state.posts >= 2 ? 'Город предлагает 14 кр. за два выезда' : 'Для городского контракта нужны два поста';
     } else if (!state.run) {
-      action = 'open-plan'; label = 'Построить план'; caption = 'На пульте диспетчерской появятся брони и мощность.';
+      action = 'open-plan'; label = 'Посмотреть план';
+      caption = state.company ? 'Посмотри, кто успеет на маршрут и сколько останется к утру.' : 'На пульте появятся брони и мощность.';
     } else if (state.approved) {
       action = 'advance'; label = 'До события · ' + clock(nextEvent().time); caption = 'Депо исполняет утверждённый план.';
     } else {
       const missed = outcome.outcomes.some(bus => !bus.ready);
-      action = 'approve'; label = missed ? 'Утвердить частичный план' : 'Утвердить план';
-      caption = 'Электричество ' + money(outcome.energy) + ' · Прогноз кассы ' + money(outcome.closing);
+      action = state.partialApproved ? 'confirm-partial' : 'approve';
+      label = state.partialApproved ? 'Принять срыв и штраф' : missed ? 'Утвердить с риском срыва' : 'Утвердить план';
+      caption = (missed && state.company ? 'Штраф ' + money(outcome.penalty) : 'Электричество ' + money(outcome.energy))
+        + ' · Касса к утру ' + money(outcome.closing);
     }
     byId('operation').innerHTML = '<div class="op-clock">' + clock(p.start) + '<small>Время в депо</small></div><p>'
       + (state.executing ? 'Посты исполняют план текущего часа.' : caption) + '</p>'
-      + btn(action, state.executing ? 'Смена идёт…' : label, { kind: 'primary', disabled: state.executing });
+      + btn(action, state.executing ? 'Смена идёт…' : label, { kind: state.partialApproved ? 'primary risk' : 'primary', disabled: state.executing });
     const note = byId('event-note');
     note.hidden = learning || !state.notice;
     note.textContent = state.notice;
@@ -427,7 +502,7 @@
     coach.hidden = !learning;
     if (!learning) return;
     let message;
-    if (state.tutorialDone) message = 'Обучение пройдено. В основной игре появятся контракты, покупка второго поста и перепланирование.';
+    if (state.tutorialDone) message = 'Обучение пройдено. В кампании сравнивай экономию с ценой поиска и содержанием депо. Нажми «К основной игре».';
     else if (state.result) message = 'Открой «Шаг расчёта» в итогах. Сравни решение отжига и реальный поворот симплекса.';
     else if (state.approved) message = 'Автобус встал на пост. Нажми «До события» и посмотри, кто готов к выезду.';
     else if (state.hot) message = 'Счёт снизился с 7 до 5 кр. Отжиг попробовал другую бронь, а симплекс подобрал мощности. Утверди план.';
@@ -442,7 +517,12 @@
     byId('menu').hidden = playing;
     byId('game').hidden = !playing;
     document.documentElement.dataset.view = playing ? (learning ? 'training' : 'game') : 'menu';
-    if (!playing) return;
+    if (!playing) {
+      byId('continue-game').hidden = !parked && (!saved || saved.cash < 0);
+      byId('continue-label').textContent = parked ? 'Вернуться в своё депо' : saved ? 'Ночь ' + saved.night + ' · ' + money(saved.cash) : '';
+      return;
+    }
+    byId('night-label').textContent = state.company ? 'Ночь ' + state.company.night : 'Обучение';
     const p = problem();
     const outcome = state.result ?? financial();
     if (state.run && !state.searchProblem) state.searchProblem = p;
@@ -455,10 +535,10 @@
     schedule.classList.toggle('results', Boolean(state.result));
     desk.hidden = !state.panel || state.panel === 'plan' || Boolean(state.inspect);
     if (!schedule.hidden) renderSchedule(p, outcome);
-    if (!desk.hidden) renderDesk(p, outcome);
+    if (!desk.hidden) renderDesk();
     const inspection = byId('inspection');
-    const functions = { compare, grid: gridComparison, why, trace };
-    const headings = { compare: 'До и после покупки', grid: 'Лимит подстанции', why: 'Почему такой план?', trace: 'Журнал расчёта' };
+    const functions = { why, trace };
+    const headings = { why: 'Почему такой план?', trace: 'Журнал расчёта' };
     inspection.hidden = !state.inspect;
     inspection.innerHTML = state.inspect ? '<div class="section-head"><h2 id="inspection-title" tabindex="-1">'
       + headings[state.inspect] + '</h2>' + btn('close-inspect', 'Назад', { kind: 'quiet' }) + '</div>' + functions[state.inspect]() : '';
@@ -494,18 +574,21 @@
       state.result = financial(empty, p);
       state.invested = snapshot.cash - state.cash;
       state.cash = state.result.closing;
-      if (state.shift <= 2) state.core += state.result.outcomes.filter(bus => bus.id !== 'C' && bus.ready).length;
+      if (state.company) {
+        state.company = Company.finish(state.company, state.result);
+        checkpoint({ ...state.company, night: state.company.night + 1 });
+      }
       state.notice = '';
       state.panel = 'plan';
     } else if (time === 1 && disruptionPending()) {
-      state.disruption = state.mode;
+      state.disruption = 'break';
       const revised = problem();
       const stillValid = state.approved.entries.filter(entry => Depot.validBookings(revised, [entry]));
       const initial = evaluate(revised, stillValid).score < evaluate(revised, Depot.startingBookings(revised)).score
         ? stillValid : Depot.startingBookings(revised);
       state.run = calculate({ initial, hot: false });
       state.searchProblem = revised;
-      state.notice = (state.disruption === 'break' ? 'Пост ' + state.posts + ' отключился до конца смены.' : 'Рейс B задержался и вернётся в 02:00.')
+      state.notice = 'Пост ' + p.posts + ' отключился до конца ночи.'
         + ' Уже потрачено ' + money(state.spent) + '. Было за будущие часы ' + money(previous.cost - state.spent)
         + ', новый прогноз ' + money(state.run.best.cost) + '. Утверди обновлённый план.';
       state.approved = null;
@@ -521,10 +604,18 @@
   }
 
   function runHot() {
+    if (!editable() || state.hot) return;
+    if (state.company) {
+      const heated = Company.heat(state.company);
+      if (!heated) return;
+      state.company = heated;
+      state.cash = heated.cash;
+    }
+    if (!state.run) handlers.plan();
     const before = state.run.best;
     const ordinary = state.run.history[0];
     state.hot = true;
-    const hot = calculate({ initial: state.run.initial });
+    const hot = calculate({ hot: true, initial: state.run.initial });
     hot.best = hot.best.score <= before.score + EPS ? hot.best : before;
     state.run = hot;
     state.searchProblem = problem();
@@ -534,6 +625,11 @@
       ? 'шанс изменился с ' + (ordinary.probability * 100).toFixed(3) + '% до ' + (firstHot.probability * 100).toFixed(3)
         + '%. Ход ' + (firstHot.accepted ? 'принят.' : 'отклонён.') : '';
     state.hotComparison = { before: before.cost, after: hot.best.cost, first };
+    if (state.company) {
+      state.notice = 'Электричество ' + money(before.cost) + ' → ' + money(hot.best.cost)
+        + '. −2 кр. сразу, ещё по −1 кр. в следующие две ночи. Повтор закрыт.';
+      return;
+    }
     state.notice = 'Диспетчер поднял температуру до 8. '
       + (hot.best.score < before.score - EPS ? 'Найден лучший план.' : 'Сохранён лучший из двух запусков.')
       + ' В итог смены войдёт 1 кр. за внеплановую работу.';
@@ -542,53 +638,80 @@
   const handlers = {
     start() { start(false); },
     tutorial() { start(true); },
-    menu() { playing = false; },
+    menu() {
+      if (state.company && !state.result) parked = { state, snapshot };
+      playing = false;
+    },
+    continue() {
+      if (parked) {
+        ({ state, snapshot } = parked);
+        parked = null;
+      } else if (saved && saved.cash >= 0) beginCompany(saved);
+      else return;
+      playing = true;
+      learning = false;
+    },
     plan() { recalculate(); state.searchProblem = problem(); },
     approve() {
       const plan = state.run.best;
       const missing = forecast(problem(), plan).filter(bus => !bus.ready).map(bus => bus.id);
-      if (missing.length && !window.confirm('План сорвёт рейсы ' + missing.join(', ') + '. Выполнить доступную зарядку?')) return;
+      if (missing.length && !state.partialApproved) {
+        state.partialApproved = true;
+        state.panel = 'plan';
+        state.notice = 'Рейсы ' + missing.join(', ') + ' сорвутся. Исправь план или подтверди потерю выручки и штраф.';
+        return;
+      }
       executeHour(problem(), plan);
       state.approved = plan;
+      state.partialApproved = false;
       state.notice = '';
       state.panel = null;
     },
+    'confirm-partial'() { handlers.approve(); },
     revise() { state.approved = null; },
-    urgent() { state.urgent = !state.urgent; recalculate(); state.searchProblem = problem(); },
-    buy() { state.posts = 2; state.cash -= POST_PRICE; state.inspect = null; state.panel = null; handlers.plan(); },
     hot() { runHot(); state.panel = null; },
     why() { toggle('why'); },
     trace() { toggle('trace'); if (learning && state.result) state.tutorialDone = true; },
-    compare() { toggle('compare'); },
-    grid() { toggle('grid'); },
     'close-inspect'() { state.inspect = null; },
-    'close-panel'() { state.panel = null; },
-    reset() { begin(); },
-    replay() { replay(snapshot.mode); },
-    'tariff-replay'() { replay('tariff', 4020695695); },
-    'regular-replay'() { replay(null, state.shift === 1 ? 252 : 42); },
-    'break-replay'() { replay('break'); },
-    'delay-replay'() { replay('delay'); },
-    next() { begin(state.shift + 1, state.cash, state.posts, state.staff, state.core); },
-    'city-accept'() { state.cityOffer = false; handlers.plan(); state.panel = 'plan'; },
-    'city-decline'() { state.cityOffer = false; state.finished = true; state.panel = 'plan'; }
+    'close-panel'() { state.panel = null; state.partialApproved = false; },
+    next() {
+      if (state.company && state.result && state.cash >= 0) beginCompany({ ...state.company, night: state.company.night + 1 });
+    }
   };
 
   function start(tutorial) {
+    if (!tutorial && saved?.night > 1 && saved.cash >= 0 &&
+      !window.confirm('Начать новое депо и заменить сохранение кампании?')) return;
     learning = tutorial;
     playing = true;
-    begin();
+    if (tutorial) begin();
+    else {
+      const company = Company.create();
+      parked = null;
+      beginCompany(company);
+      checkpoint(company);
+    }
   }
 
   function openPanel(panel) {
     state.inspect = null;
+    state.partialApproved = false;
     state.panel = state.panel === panel ? null : panel;
-    if (state.panel === 'plan' && !state.run && !state.cityOffer && !state.finished) handlers.plan();
+    if (state.panel === 'plan' && !state.run) handlers.plan();
   }
 
-  function replay(mode, seedOverride) {
-    const { shift, cash, posts, staff, core, seed } = snapshot;
-    begin(shift, cash, posts, staff, core, mode, seedOverride ?? seed);
+  function acquire(id) {
+    if (!state.company || !editable()) return;
+    const company = Company.buy(state.company, id);
+    if (!company) return;
+    const previous = state.run?.best.cost;
+    state.company = company;
+    state.cash = company.cash;
+    state.staff = company.staff;
+    if (state.run) handlers.plan();
+    state.notice = Company.CATALOG[id].title + ' · −' + money(Company.CATALOG[id].price)
+      + (previous !== undefined ? '. Счёт по плану ' + money(previous) + ' → ' + money(state.run.best.cost) + '.' : '. Проверь выезды на пульте.');
+    announce(state.notice);
   }
 
   function toggle(view) {
@@ -645,13 +768,19 @@
       return;
     }
     const previousPanel = state.panel;
-    const motion = action === 'approve' ? rememberBuses() : null;
+    const motion = ['approve', 'confirm-partial'].includes(action) ? rememberBuses() : null;
     if (action.startsWith('open-')) openPanel(action.slice(5));
-    else if (action.startsWith('hire-')) {
-      state.staff = action.slice(5);
-      state.cash -= STAFF[state.staff].hire;
+    else if (action.startsWith('shop-')) state.shop = action.slice(5);
+    else if (action.startsWith('asset-')) acquire(action.slice(6));
+    else if (action.startsWith('route-') && state.company && editable()) {
+      const id = action.slice(6);
+      if (!Company.owns(state.company, 'route' + id)) return;
+      state.inactiveRoutes = state.inactiveRoutes.includes(id) ? state.inactiveRoutes.filter(route => route !== id) : [...state.inactiveRoutes, id];
+      if (state.inactiveRoutes.includes(state.pin?.bus)) state.pin = null;
       handlers.plan();
-    } else if (!handlers[action]) return;
+      state.notice = 'Расписание изменилось. Проверь новый прогноз.';
+    }
+    else if (!handlers[action]) return;
     else {
       try {
         handlers[action]();
@@ -660,7 +789,7 @@
         state.approved = null;
       }
     }
-    if (['approve', 'urgent', 'next', 'replay', 'reset', 'city-decline'].includes(action)) state.inspect = null;
+    if (['approve', 'next'].includes(action)) state.inspect = null;
     render();
     if (motion) moveBuses(motion);
     if (!playing) {
@@ -668,17 +797,29 @@
       document.querySelector('.opening [data-action="start"]').focus({ preventScroll: true });
       return;
     }
-    if (action.endsWith('-replay') || ['start', 'tutorial', 'next', 'replay', 'reset'].includes(action)) window.scrollTo(0, 0);
-    if (state.inspect && ['why', 'trace', 'compare', 'grid'].includes(action)) {
+    if (['start', 'continue', 'tutorial', 'next'].includes(action)) window.scrollTo(0, 0);
+    if (state.inspect && ['why', 'trace'].includes(action)) {
       byId('inspection-title')?.focus({ preventScroll: true });
-    } else if (state.panel && (action.startsWith('open-') || ['close-inspect', 'city-accept', 'city-decline'].includes(action))) {
+    } else if (state.panel && (action.startsWith('open-') || action === 'close-inspect')) {
       byId(state.panel === 'plan' ? 'plan-title' : 'desk-title')?.focus({ preventScroll: true });
     } else if (previousPanel && (action === 'close-panel' || action.startsWith('open-'))) {
       restoreFocus(previousPanel);
-    } else if (!button.isConnected || ['start', 'tutorial', 'reset'].includes(action)) {
+    } else if (!button.isConnected || ['start', 'tutorial', 'next'].includes(action)) {
       const visible = [...document.querySelectorAll('button[data-action="' + action + '"]:enabled')].find(item => !item.closest('[hidden]'));
       (visible ?? document.querySelector('#operation .primary'))?.focus({ preventScroll: true });
     }
+  });
+
+  document.addEventListener('change', event => {
+    if (event.target.id !== 'priority' || !editable()) return;
+    const [bus, hour] = event.target.value.split('-');
+    state.pin = bus ? { bus, hour: Number(hour), post: 0 } : null;
+    handlers.plan();
+    state.notice = 'Поиск пересчитал брони. Проверь заряд, выезды и кассу.';
+    render();
+    const control = byId('priority');
+    control.closest('details').open = true;
+    control.focus({ preventScroll: true });
   });
 
   document.addEventListener('keydown', event => {
@@ -690,6 +831,7 @@
     } else if (state.panel) {
       const panel = state.panel;
       state.panel = null;
+      state.partialApproved = false;
       render();
       restoreFocus(panel);
     }
@@ -700,9 +842,12 @@
     const height = document.querySelector('.masthead').offsetHeight;
     document.documentElement.style.setProperty('--hud-height', height + 'px');
     document.documentElement.style.setProperty('--hud-bottom', (height + 10) + 'px');
+    document.documentElement.style.setProperty('--operation-height', byId('operation').offsetHeight + 'px');
   }
 
-  new ResizeObserver(measureHud).observe(document.querySelector('.masthead'));
+  const layoutObserver = new ResizeObserver(measureHud);
+  layoutObserver.observe(document.querySelector('.masthead'));
+  layoutObserver.observe(byId('operation'));
 
   begin();
   render();

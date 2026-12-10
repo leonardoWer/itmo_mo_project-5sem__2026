@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101b2c">
   <title>Ночная смена V2 — директор депо</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
   <link rel="stylesheet" href="../versions.css?v=1">
   <script src="simplex.js" defer></script>
   <script src="model.js" defer></script>
-  <script src="game.js?v=3" defer></script>
+  <script src="company.js?v=1" defer></script>
+  <script src="game.js?v=4" defer></script>
   <script src="../versions.js?v=1" data-version="prototype-v2" defer></script>
 </head>
 <body>
@@ -17,11 +18,15 @@
     <div class="opening-content">
       <small class="version-mark">Прототип · версия 2</small>
       <h1 id="menu-title">Ночная<br>смена</h1>
-      <p class="opening-intro">До рассвета нужно выпустить автобусы. Возьми смену под своё управление.</p>
+      <p class="opening-intro">Начни с двух автобусов и заработай на депо, которое выпускает четыре рейса за ночь.</p>
       <div class="opening-actions">
+        <button type="button" class="entrance" id="continue-game" data-action="continue" hidden>
+          <img src="../prototype/art/gate.webp" alt="">
+          <span><strong>Продолжить</strong><small id="continue-label"></small></span><span class="arrow" aria-hidden="true">→</span>
+        </button>
         <button type="button" class="entrance" data-action="start">
           <img src="../prototype/art/bus-mint.webp" alt="">
-          <span><strong>Новая игра</strong><small>Две смены и городской контракт</small></span><span class="arrow" aria-hidden="true">→</span>
+          <span><strong>Новая игра</strong><small>Развить своё депо</small></span><span class="arrow" aria-hidden="true">→</span>
         </button>
         <button type="button" class="entrance" data-action="tutorial">
           <img src="../prototype/art/foreman.webp" alt="">
@@ -37,7 +42,7 @@
       <div class="top wrap">
         <button type="button" class="quiet menu-back" data-action="menu">‹ Главное меню</button>
         <div class="brand">Ночная смена <small>V2</small></div>
-        <button type="button" class="quiet reset" data-action="reset">Начать заново</button>
+        <span id="night-label" class="night-label"></span>
       </div>
       <div id="board" class="board wrap" aria-label="Табло депо"></div>
     </header>

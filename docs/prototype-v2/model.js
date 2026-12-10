@@ -106,10 +106,10 @@ const Depot = (() => {
   }
 
   function startingBookings(problem) {
-    const bookings = [];
+    const bookings = problem.pin ? [{ ...problem.pin }] : [];
     const buses = [...problem.buses].sort((a, b) => (a.departure - a.arrival) - (b.departure - b.arrival));
     for (const bus of buses) {
-      let remaining = bus.need - problem.charge[bus.id];
+      let remaining = bus.need - problem.charge[bus.id] - (problem.pin?.bus === bus.id ? 2 : 0);
       const hours = problem.tariffs.map((_, i) => i).sort((a, b) =>
         bookings.filter(entry => entry.hour === a).length - bookings.filter(entry => entry.hour === b).length
           || (problem.shift === 2 ? problem.tariffs[a] - problem.tariffs[b] : a - b)
@@ -132,7 +132,7 @@ const Depot = (() => {
     const moves = [];
     for (const bus of problem.buses) {
       if (bus.need - problem.charge[bus.id] <= EPS) continue;
-      const origins = [null, ...entries.filter(entry => entry.bus === bus.id)];
+      const origins = [null, ...entries.filter(entry => entry.bus === bus.id && !sameBooking(entry, problem.pin))];
       const targets = [null];
       for (let hour = problem.start; hour < problem.tariffs.length; hour++) {
         for (let post = 0; post < problem.availability[hour]; post++) {
@@ -149,6 +149,10 @@ const Depot = (() => {
       }
     }
     return moves;
+  }
+
+  function sameBooking(a, b) {
+    return Boolean(a && b && a.bus === b.bus && a.hour === b.hour && a.post === b.post);
   }
 
   function randomFrom(seed) {

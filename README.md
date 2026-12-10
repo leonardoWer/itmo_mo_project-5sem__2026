@@ -16,7 +16,7 @@
 - [Мини-GDD «Ночная смена»](https://docs.google.com/document/d/1oTO554dN8fH8OrfAGIAS0deGcIu7vtMH5D-MjvjI1JI/edit) - проект обучающей игры про депо
 - [«Последний рейс» на GitHub Pages](https://leonardower.github.io/itmo_mo_project-5sem__2026/mini-game/) - отдельная мини-игра для первого этапа
 - [Прототип депо на GitHub Pages](https://leonardower.github.io/itmo_mo_project-5sem__2026/prototype/) - учебные смены с зарядными постами, подстанцией и утренними выездами
-- [Ночная смена V2 на GitHub Pages](https://leonardower.github.io/itmo_mo_project-5sem__2026/prototype-v2/) - две смены за директора депо и городской контракт. Отжиг ищет брони, симплекс рассчитывает мощности для выездов
+- [Ночная смена V2 на GitHub Pages](https://leonardower.github.io/itmo_mo_project-5sem__2026/prototype-v2/) - управление депо с ростом парка, покупкой зарядной техники и открытием маршрутов. Отжиг ищет брони, симплекс рассчитывает мощности для выездов
 - [Дизайн-система](docs/design/design-system.md) - палитра, шрифт и правила интерфейса
 
 **Как играть:** перетащи пассажира в транспорт с номером его билета. На общей пиксельной площади три остановки и три вида транспорта: электробус, маршрутка и троллейбус. Первый ход можно попробовать без таймера
@@ -46,6 +46,6 @@
 
 Мини-игра открывается в браузере. Для локального запуска открой `docs/mini-game/index.html`
 
-Для запуска V2 открой `docs/prototype-v2/index.html`. Проверки модели запускаются из корня репозитория командой `node --test tests/prototype-v2.test.cjs`
+Для запуска V2 открой `docs/prototype-v2/index.html`. Проверки расчёта и экономики запускаются из корня репозитория командой `node --test tests/prototype-v2.test.cjs tests/company.test.cjs`
 
 Расчётное приложение в разработке. Инструкция и данные появятся в [README приложения](app/README.md)
