@@ -70,15 +70,18 @@
   function recalculate() {
     const previous = state.company && state.hot ? state.run?.best : null;
     state.run = calculate();
-    const p = problem();
-    if (previous && Depot.validBookings(p, previous.entries) && (!p.pin || previous.entries.some(entry =>
-      entry.bus === p.pin.bus && entry.hour === p.pin.hour && entry.post === p.pin.post))) {
-      const retained = evaluate(p, previous.entries);
-      if (retained.score < state.run.best.score - EPS) state.run.best = retained;
-    }
+    state.run.best = keepBetterPlan(problem(), state.run.best, previous);
     state.hotComparison = null;
     state.hotPlans = null;
+    state.searchReview = null;
     state.partialApproved = false;
+  }
+
+  function keepBetterPlan(p, best, previous) {
+    if (!previous || !Depot.validBookings(p, previous.entries)
+      || (p.pin && !previous.entries.some(entry => place(entry) === place(p.pin)))) return best;
+    const retained = evaluate(p, previous.entries);
+    return retained.score < best.score - EPS ? retained : best;
   }
 
   function currentPlan() {
@@ -243,8 +246,10 @@
       body = '<p class="' + (partial.length ? 'warn' : 'good') + '">'
         + (partial.length ? 'Частичный план · под угрозой ' + partial.map(bus => bus.id).join(', ')
           : 'Все принятые рейсы успевают по плану') + '</p>'
+        + (state.company?.night === 1 && editable() ? openingBookings(p) : '')
         + selectedRoute(outcome)
-        + planGrid(p, currentPlan(), { completed: state.completed })
+        + planGrid(p, currentPlan(), { completed: state.completed, changes: state.replan
+          ? changedCells(state.replan.before.entries, currentPlan().entries, true) : [] })
         + (state.company ? campaignPlan(p, outcome) : '<p class="dim">Энергия ' + money(outcome.energy) + ' · Прогноз кассы ' + money(outcome.closing) + '</p>')
         + '<div class="actions">' + (state.approved && !p.start ? btn('revise', 'Изменить решение') : '')
         + btn('why', 'Почему такой план?', { pressed: state.inspect === 'why' })
@@ -267,7 +272,11 @@
         : won ? 'Цель достигнута' : 'Выезды ' + exits + ' из ' + result.outcomes.length) + '</h3>'
         + (won && !bankrupt ? '<p>Депо смогло выпустить четыре рейса за ночь и сохранить резерв. Можно продолжить работу.</p>' : '')
         + '<p>Изменение кассы за ночь ' + signed(state.cash - snapshot.cash) + '.</p>'
-        + (state.company.night === 1 ? '<p>Следующей ночью откроется управление депо. Сравни содержание, срок выезда и мощность сети перед покупкой.</p>' : '')
+        + (state.openingComparison ? '<p>Утренний прогноз ' + money(state.openingComparison.closing) + ' · факт ' + money(state.cash)
+          + '. ' + (state.openingComparison.saved
+            ? 'Перенос A в дешёвый час оставил ' + money(state.openingComparison.savings) + ' на развитие. Второй пост стоит ' + money(Company.CATALOG.post.price) + '.'
+            : 'Если переиграть ночь и поставить A в 01:00, в кассе останется на ' + money(state.openingComparison.savings) + ' больше.')
+          + '</p>' : '')
         + campaignRoster(result, problem()) + campaignLedger(result)
         + '<p>' + growthBarrier() + '</p>'
         + '<div class="actions">' + (!bankrupt ? btn('growth', 'К следующему вложению') : '') + btn('replay', 'Переиграть ночь') + (!bankrupt ? btn('next', 'Открыть следующую ночь', { kind: 'primary' }) : btn('menu', 'В главное меню')) + '</div>';
@@ -305,6 +314,27 @@
       + money(result.energy) + ' · касса ' + money(result.closing);
   }
 
+  function openingChoices(p) {
+    return [0, 1].map(hour => {
+      const problem = { ...p, pin: { bus: 'A', hour, post: 0 } };
+      const run = search(problem, state.seed, STAFF[state.staff]);
+      return { hour, plan: run.best, outcome: financial(run.best, problem) };
+    });
+  }
+
+  function openingBookings(p) {
+    const choices = openingChoices(p);
+    return '<section class="choice-box" aria-label="Выбор брони"><h3>Какой час отдать рейсу A?</h3>'
+      + '<p>В 01:00 энергия дешевле. A нужно 2 кВт·ч, B нужна 1 кВт·ч, а пост один.</p><div class="booking-choices">'
+      + choices.map(({ hour, plan, outcome }) => {
+        const allocation = [...plan.entries].sort((a, b) => a.hour - b.hour).filter(entry => entry.power > EPS)
+          .map(entry => clock(entry.hour) + ' · ' + entry.bus + ' ' + number(entry.power) + ' кВт').join(' → ');
+        return '<div>' + btn('opening-' + hour, 'Бронь A на ' + clock(hour), {
+          kind: 'booking-choice', pressed: state.pin?.hour === hour
+        }) + '<small>' + allocation + '</small><p>' + summary(outcome) + ' к утру</p></div>';
+      }).join('') + '</div></section>';
+  }
+
   function selectedRoute(outcome) {
     const bus = outcome.outcomes.find(item => item.id === state.selected);
     if (!bus) return '';
@@ -340,7 +370,7 @@
     const company = state.company;
     const canEdit = editable();
     const pin = p.pin ? p.pin.bus + '-' + p.pin.hour : '';
-    const input = canEdit ? '<details class="pin-tools"><summary>Задать приоритет брони</summary>'
+    const input = canEdit && company.night !== 1 ? '<details class="pin-tools"><summary>Задать приоритет брони</summary>'
       + '<p>Закрепи один рейс за постом №1. Отжиг ищет остальные брони, симплекс решает, сколько кВт дать. Закреплённое место занято даже при 0 кВт.</p>'
       + '<label for="priority">Рейс и начало часа</label><select id="priority"><option value="">Без приоритета</option>'
       + Company.pinOptions(p).map(choice => {
@@ -348,7 +378,9 @@
         return '<option value="' + key + '"' + (key === pin ? ' selected' : '') + '>' + choice.bus + ' · ' + clock(choice.hour)
           + ' · ' + p.tariffs[choice.hour] + ' кр./кВт·ч</option>';
       }).join('') + '</select></details>' : '';
-    return (state.previousResult ? '<p class="notice">Прошлая попытка · ' + summary(state.previousResult) + '<br>Прогноз · ' + summary(outcome) + '</p>' : '') + campaignRoster(outcome, p) + '<details><summary>Как сложится касса · ' + money(outcome.closing) + '</summary>'
+    return (state.replan ? '<p class="notice">До сбоя · ' + summary(state.replan.outcome)
+      + '<br>После сбоя · ' + summary(outcome) + '</p>' : '')
+      + (state.previousResult ? '<p class="notice">Прошлая попытка · ' + summary(state.previousResult) + '<br>Прогноз · ' + summary(outcome) + '</p>' : '') + campaignRoster(outcome, p) + '<details><summary>Как сложится касса · ' + money(outcome.closing) + '</summary>'
       + campaignLedger(outcome) + '</details>' + input + (Company.owns(company, 'audit') ? diagnostic(p, outcome)
         : canEdit && company.night > 1 ? '<div class="box purchase"><h3>Расчётное бюро</h3><p>Покажет дефицит мощности и цену горячего поиска до оплаты.</p>'
           + '<div class="actions">' + btn('asset-audit', 'Открыть за 2 кр.', { disabled: Boolean(Company.gate(company, 'audit')) })
@@ -357,22 +389,66 @@
 
   function diagnostic(p, outcome) {
     const gap = Company.windowGap(p);
-    const candidate = editable() && !state.hot && !state.company.fatigue
-      ? calculate({ hot: true, initial: state.run.initial }).best : null;
-    const hot = candidate && (candidate.score <= currentPlan().score + EPS ? candidate : currentPlan());
-    const netGain = hot ? financial(hot, p).closing - outcome.closing - Company.HOT_PRICE - Company.HOT_RECOVERY : 0;
     return '<div class="box purchase"><h3>Расчётное бюро</h3>'
       + (gap ? '<p class="warn">' + clock(gap.from) + '–' + clock(gap.to) + ' · Рейсам ' + gap.critical.map(bus => bus.id).join(', ')
         + ' нужно ' + number(gap.demand) + ' кВт·ч. Посты и сеть пропустят максимум ' + number(gap.capacity)
         + ' кВт·ч. Дефицит минимум ' + number(gap.gap) + ' кВт·ч сохраняется при любом отжиге.</p>'
         : '<p>По окнам зарядки явного дефицита мощности нет. Если план срывает рейс, проверь закреплённую бронь или сравни ход поиска.</p>')
-      + (hot ? '<p>Горячий расчёт · счёт ' + money(hot.cost + state.spent) + ' · изменение ' + signed(hot.cost + state.spent - outcome.energy)
-        + (hot.deficit > EPS ? ' · дефицит ' + number(hot.deficit) + ' кВт·ч' : '')
-        + '. С учётом оплаты и восстановления эффект для кассы ' + signed(netGain) + '.</p>'
-        + '<p class="' + (netGain > EPS ? 'good' : 'warn') + '">' + (netGain > EPS ? 'По этому расчёту запуск окупится.'
-          : gap ? 'Сначала устрани ограничение мощности. Высокая температура его не изменит.'
-            : 'По этому расчёту запуск не окупится. Сравни другую бронь или сохрани кассу.') + '</p>' : '')
       + '<div class="actions">' + btn('trace', 'Журнал отжига и симплекса') + '</div></div>';
+  }
+
+  function hotRun() {
+    const hot = calculate({ hot: true, initial: state.run.initial });
+    if (hot.best.score > state.run.best.score + EPS) hot.best = state.run.best;
+    return hot;
+  }
+
+  function searchPreview() {
+    if (state.searchReview) return state.searchReview;
+    const p = problem();
+    const cold = state.run;
+    const hot = hotRun();
+    const base = financial(cold.best, p);
+    const heated = financial(hot.best, p);
+    const price = Company.HOT_PRICE + Company.HOT_RECOVERY;
+    const alternative = Company.pinOptions(p).map(pin => {
+      const pinned = { ...p, pin };
+      return { pin, outcome: financial(search(pinned, state.seed, STAFF[state.staff]).best, pinned) };
+    }).sort((a, b) => b.outcome.closing - a.outcome.closing)[0];
+    return { p, cold, hot, base, heated, price, alternative, gain: heated.closing - base.closing - price };
+  }
+
+  function searchComparison() {
+    const { p, cold, hot, base, heated, price, alternative, gain } = searchPreview();
+    const first = cold.history[0];
+    const warmer = hot.history[0];
+    const percent = value => new Intl.NumberFormat('ru-RU', { style: 'percent', maximumFractionDigits: 3 }).format(value);
+    const gap = Company.windowGap(p);
+    const decision = step => 'T = ' + number(step.temperature) + ' · шанс ' + percent(step.probability)
+      + ' · ' + (step.accepted ? 'принял ход' : 'отклонил ход');
+    return '<p>Диспетчер пробует новые брони. При высокой температуре поиск чаще соглашается на дорогой промежуточный план.</p>'
+      + (first && warmer ? '<p><strong>Один пробный ход.</strong> ' + place(first.move.from) + ' → ' + place(first.move.to)
+        + ' · Δ оценки ' + number(first.delta) + ' · случайное число ' + percent(first.random)
+        + '. Одни стартовые брони, seed ' + cold.seed + ', до ' + Depot.ATTEMPTS + ' попыток.</p>'
+        + '<p>Обычный поиск · ' + decision(first) + '<br>Горячий поиск · ' + decision(warmer) + '</p>' : '')
+      + '<div class="details-grid"><div class="box"><h3>Оставить обычный план</h3><p>' + summary(base) + ' к утру</p></div>'
+      + '<div class="box"><h3>' + (state.searchReview ? 'Выполненный горячий поиск' : 'Поднять температуру') + '</h3><p>'
+      + summary({ ...heated, closing: heated.closing - Company.HOT_PRICE }) + ' к утру</p><p>Цена ' + money(price)
+      + ' · ' + money(Company.HOT_PRICE) + ' сразу, затем по 1 кр. две ночи. Эффект на кассу за все три ночи ' + signed(gain) + '</p></div></div>'
+      + '<p class="' + (gain > EPS ? 'good' : 'warn') + '">'
+      + (gap ? 'В окне ' + clock(gap.from) + '–' + clock(gap.to) + ' не хватает ' + number(gap.gap)
+        + ' кВт·ч. Температура не добавляет мощности. Проверь посты, сеть и принятые рейсы.'
+        : gain > EPS ? 'Горячий поиск окупается относительно текущего плана.'
+          : 'Горячий поиск не даст дополнительной прибыли после оплаты.') + '</p>'
+      + (alternative ? '<p>Бесплатная альтернатива · закрепить ' + place(alternative.pin)
+        + '. ' + summary(alternative.outcome) + ' к утру.</p>' : '')
+      + (state.searchReview ? planGrid(p, hot.best) : (state.company.fatigue
+        ? '<p class="warn">Команда восстанавливается. До следующего запуска осталось ночей · ' + state.company.fatigue + '.</p>'
+        : state.cash < Company.HOT_PRICE ? '<p class="warn">В кассе не хватает денег на запуск.</p>' : '') + '<div class="actions">'
+        + (alternative ? btn('apply-search-pin', 'Выбрать бесплатную бронь') : '')
+        + btn('hot', 'Наорать · ' + money(Company.HOT_PRICE) + ' сразу', {
+          kind: 'danger', disabled: !Company.heat(state.company)
+        }) + '</div>');
   }
 
   function renderDesk() {
@@ -406,33 +482,64 @@
     const id = state.purchase;
     const before = problem();
     const upgraded = bundle(state.company, id);
-    if (!upgraded) return '<p>Для этого вложения пока не хватает денег или оборудования.</p>';
+    if (!upgraded) return (id === 'grid' ? fixedBookingComparison(before, currentPlan()) : '')
+      + '<p>Для этого вложения пока не хватает денег или оборудования.</p>';
     const after = problem(upgraded);
     const seed = state.seed;
-    const planned = search(after, seed, STAFF[upgraded.staff]).best;
     const original = currentPlan();
-    const changes = changedCells(original.entries, planned.entries);
+    const searched = search(after, seed, STAFF[upgraded.staff]).best;
+    const planned = keepBetterPlan(after, searched, state.hot ? original : null);
+    const changes = changedCells(original.entries, planned.entries, true);
     const shifts = planned.entries.filter(entry => entry.power > EPS).flatMap(entry => {
       const earlier = original.entries.find(old => old.bus === entry.bus && old.power > EPS && before.tariffs[old.hour] > after.tariffs[entry.hour]);
       return earlier ? [entry.bus + ' получает заряд в более дешёвый час ' + clock(entry.hour)] : [];
     });
-    for (const entry of planned.entries) {
-      const match = original.entries.find(old => place(old) === place(entry));
-      if (match && Math.abs(match.power - entry.power) > EPS) changes.push(entry);
-    }
     const card = (title, p, plan, company, delta) => {
       const outcome = Company.settlement(company, p, plan, state.spent);
       return '<div class="box"><h3>' + title + '</h3><p>' + summary(outcome)
         + '</p><p>Разово ' + money(delta) + ' · Расходы за ночь ' + money(outcome.expenses) + '</p>'
         + planGrid(p, plan, { changes }) + campaignRoster(outcome, p) + '</div>';
     };
-    return '<p>Одинаковые тарифы и seed ' + seed + ' · До 24 попыток на запуск.</p>'
+    return (id === 'grid' ? fixedBookingComparison(before, original) : '')
+      + '<p>Прогноз после покупки учитывает новый поиск броней. Одинаковые тарифы и seed ' + seed + ' · До 24 попыток на запуск.</p>'
       + (/^bus[CD]$/.test(id) ? '<p>Добавляется рейс ' + id.slice(-1) + '. Покупаются автобус и лицензия.</p>' : '')
       + (shifts.length ? '<p>' + [...new Set(shifts)].join(' · ') + '.</p>' : '')
       + (changes.length ? '<p>Изменения броней и мощности · ' + changes.map(place).filter((x,i,a) => a.indexOf(x) === i).join(' · ') + '</p>' : '')
       + '<div class="details-grid">' + card('Текущий план', before, original, state.company, 0)
       + card('После изменения', after, planned, upgraded, state.company.cash - upgraded.cash) + '</div>'
       + '<div class="actions">' + btn('close-inspect', 'Отмена') + btn('confirm-investment', 'Применить покупку · ' + money(state.company.cash - upgraded.cash), { kind: 'primary' }) + '</div>';
+  }
+
+  function powerChanges(entries, before, after) {
+    return entries.flatMap((entry, i) => Math.abs(after[i] - before[i]) > EPS
+      ? [clock(entry.hour) + ' · ' + entry.bus + ' · ' + number(before[i]) + ' → ' + number(after[i]) + ' кВт'] : []);
+  }
+
+  function pivotDetails(plan) {
+    const pivot = plan.trace.find(item => item.phase === 2 && item.goal !== 'Минимум дефицита'
+      && item.before - item.after > EPS);
+    if (!pivot) return '';
+    const changes = powerChanges(plan.entries, pivot.beforeValues, pivot.afterValues);
+    return '<details><summary>Посмотреть шаг симплекс-метода</summary><p>Фаза 1 ищет допустимое распределение. '
+      + 'В фазе 2 симплекс улучшает стоимость. На этом повороте счёт ' + money(pivot.before)
+      + ' → ' + money(pivot.after) + '.</p><p>' + changes.join('<br>')
+      + '</p><p>Входит в базис · ' + pivot.entering + '<br>Выходит · ' + pivot.leaving + '</p></details>';
+  }
+
+  function fixedBookingComparison(p, original) {
+    const next = { ...p, limit: 4 };
+    const bookings = [...original.entries].sort((a, b) => a.hour - b.hour || a.bus.localeCompare(b.bus));
+    const improved = evaluate(next, bookings);
+    const changes = powerChanges(bookings, bookings.map(entry => entry.power), improved.entries.map(entry => entry.power));
+    const missed = forecast(next, improved).filter(bus => !bus.ready);
+    return '<section class="choice-box" aria-label="Распределение мощности"><h3>Те же брони при 3 и 4 кВт</h3>'
+      + '<p>Автобусы остаются на тех же постах и часах. Симплекс меняет, сколько мощности получит каждый.</p>'
+      + '<p><strong>Счёт ' + money(original.cost) + ' → ' + money(improved.cost) + '</strong> · '
+      + (missed.length ? 'Не готовы ' + missed.map(bus => bus.id).join(', ') : 'Все рейсы успевают при 4 кВт') + '</p>'
+      + (changes.length ? '<p>' + changes.join('<br>') + '</p>'
+        : '<p>' + (p.posts < 2 ? 'Один пост даёт до 2 кВт. Сначала сравни покупку второго поста.'
+          : 'При этих бронях дополнительный киловатт не меняет подачу.') + '</p>')
+      + pivotDetails(improved) + '</section>';
   }
 
   function renderCompanyDesk() {
@@ -453,8 +560,8 @@
           : '<p>Пробуй, если смена брони может окупить доплату. Улучшение не гарантировано.</p>')
         + (company.fatigue > 0 ? '<p class="warn">' + (state.hot ? 'Поиск проведён. ' : '')
           + 'Восстановление · ' + Math.min(company.fatigue, Company.HOT_RECOVERY) + ' ноч.</p>' : '')
-        + '<div class="actions">' + btn('hot', 'Наорать · 2 кр.', { kind: 'danger',
-          disabled: !editable() || company.fatigue > 0 || state.cash < Company.HOT_PRICE }) + '</div></div>'
+        + '<div class="actions">' + btn('compare-search', 'Сравнить обычный и горячий поиск', {
+          disabled: !editable() || (state.hot && !state.searchReview) }) + '</div></div>'
         + companyItem('explorer', 'T = 3 · охлаждение ×0,8 · оклад 1 кр. за ночь.')
         + companyItem('steady', 'T = 0,5 · охлаждение ×0,95 · оклад 1 кр. за ночь.')
     };
@@ -479,10 +586,12 @@
       + btn('route-' + id, inactive ? 'Вернуть в расписание' : 'Снять на эту ночь', { disabled: !editable() }) + '</div></div>';
   }
 
-  function changedCells(a, b) {
+  function changedCells(a, b, includePower = false) {
     const key = item => item.hour + '/' + item.post + '/' + item.bus;
-    return [...a.filter(item => !b.some(other => key(item) === key(other))),
-      ...b.filter(item => !a.some(other => key(item) === key(other)))];
+    const matches = (item, other) => key(item) === key(other)
+      && (!includePower || Math.abs(item.power - other.power) <= EPS);
+    return [...a.filter(item => !b.some(other => matches(item, other))),
+      ...b.filter(item => !a.some(other => matches(item, other)))];
   }
 
   function place(entry) {
@@ -503,14 +612,16 @@
       + money(heat.after.cost) + ' · С доплатой ' + money(heat.after.cost + 2) + '</p>'
       + '<div class="details-grid">' + planGrid(searchProblem, heat.before) + planGrid(searchProblem, heat.after) + '</div>' : '';
     const step = run.history.find(item => item.accepted && item.delta < -EPS) ?? run.history.find(item => item.delta > EPS) ?? run.history[0];
-    const hour = step?.move.to?.hour ?? best.entries[0]?.hour ?? 0;
-    const powers = best.entries.filter(item => item.hour === hour).map(item => item.bus + ' ' + number(item.power) + ' кВт');
+    const hour = step?.move.to?.hour ?? step?.move.from?.hour ?? best.entries[0]?.hour ?? 0;
+    const powers = (step?.candidate ?? best).entries.filter(item => item.hour === hour)
+      .map(item => item.bus + ' ' + number(item.power) + ' кВт');
     return (step ? '<p><strong>Отжиг.</strong> ' + place(step.move.from) + ' → ' + place(step.move.to)
       + ' · Оценка ' + number(step.candidate.score) + (step.accepted ? ' · принято' : ' · отклонено') + '.</p>' : '')
-      + '<p><strong>Симплекс.</strong> ' + clock(hour) + ' · ' + (powers.join(', ') || 'Нет подачи') + ' · Лимит '
+      + '<p><strong>Симплекс для этой попытки.</strong> ' + clock(hour) + ' · ' + (powers.join(', ') || 'Нет подачи') + ' · Лимит '
       + searchProblem.limit + ' кВт · Тариф ' + searchProblem.tariffs[hour] + ' кр./кВт·ч.</p>'
       + (state.control ? '<p>Те же брони при 4 кВт · ' + money(evaluate({ ...searchProblem, limit: 4 }, best.entries).cost) + '.</p>' : '')
       + '<div class="actions">' + btn('trace', 'Шаг расчёта') + '</div>' + comparison
+      + '<h3>План к исполнению</h3>'
       + planGrid(searchProblem, best, { completed: state.completed.slice(0, searchProblem.start), changes })
       + '<p>Изменения броней: ' + (changes.length ? (before.map(place).join(', ') || '∅') + ' → ' + (after.map(place).join(', ') || '∅')
         : 'диспетчерская сохранила исходные брони') + '.</p>'
@@ -544,7 +655,8 @@
       + (relevant ? row(relevant, stepNumber) : '<p>Свободных соседних изменений нет.</p>') + '</div>'
       + '<div class="box"><h3>Симплекс · поворот таблицы</h3>'
       + (pivot ? '<p>' + pivot.goal + ' · Фаза ' + pivot.phase + '</p><p>Входит в базис: ' + pivot.entering
-        + '<br>Выходит: ' + pivot.leaving + '</p><p>Цель ' + number(pivot.before) + ' → ' + number(pivot.after)
+        + '<br>Выходит: ' + pivot.leaving + '</p><p>' + (pivot.phase === 1 ? 'Сумма искусственных переменных '
+          : pivot.goal === 'Минимум дефицита' ? 'Дефицит, кВт·ч ' : 'Стоимость, кр. ') + number(pivot.before) + ' → ' + number(pivot.after)
         + ' · Опорный элемент ' + number(pivot.element) + '</p><small>Переменная рейса соответствует мощности в указанном часу. Запас относится к ограничению. Фаза 1 убирает искусственные переменные, фаза 2 улучшает цель.</small>'
         : '<p>Начальный базис уже оптимален, поворотов не было.</p>') + '</div></div>'
       + '<details><summary>Все попытки отжига</summary><div class="trace">' + run.history.map(row).join('') + '</div></details>';
@@ -564,9 +676,12 @@
       action = learning && state.tutorialDone ? 'start' : 'open-plan';
       label = learning && state.tutorialDone ? 'К основной игре' : 'Итоги смены';
       caption = (learning ? 'Пробный выезд завершён' : 'Смена закрыта') + ' · Остаток ' + money(state.cash);
-    } else if (!state.run) {
+    } else if (!state.run && state.company?.night !== 1) {
       action = 'open-plan'; label = 'Посмотреть план';
       caption = state.company ? 'Посмотри, кто успеет на маршрут и сколько останется к утру.' : 'На пульте появятся брони и мощность.';
+    } else if (state.company?.night === 1 && !state.pin && !p.start) {
+      action = 'choose-opening'; label = 'Выбрать бронь рейса A';
+      caption = 'Сравни два плана по выездам и кассе.';
     } else if (state.approved) {
       action = 'advance'; label = clock(nextEvent().time) + ' · ' + nextEvent().label; caption = 'Депо исполняет утверждённый план.';
     } else {
@@ -576,8 +691,13 @@
       caption = (missed && state.company ? 'Штраф ' + money(outcome.penalty) : 'Электричество ' + money(outcome.energy))
         + ' · Касса к утру ' + money(outcome.closing);
     }
-    byId('operation').innerHTML = '<div class="op-clock">' + clock(p.start) + '<small>Время в депо</small></div><p>'
+    const showOptions = state.company?.night > 1 && editable() && state.run && !state.inspect;
+    const showSearch = showOptions && (!state.hot || state.searchReview);
+    const showGrid = showOptions && p.posts > 1 && p.limit === 3;
+    byId('operation').innerHTML = '<div class="op-clock">' + clock(p.start) + '<small>Время в депо</small></div><div class="op-options"><p>'
       + (state.executing ? 'Посты исполняют план текущего часа.' : caption) + '</p>'
+      + (showSearch ? btn('compare-search', 'Обычный или горячий поиск?') : '')
+      + (showGrid ? btn('compare-grid', 'Что дадут 4 кВт?') : '') + '</div>'
       + btn(action, state.executing ? 'Смена идёт…' : label, { kind: state.partialApproved ? 'primary risk' : 'primary', disabled: state.executing });
     const note = byId('event-note');
     note.hidden = learning || !state.notice;
@@ -625,8 +745,9 @@
     if (!schedule.hidden) renderSchedule(p, outcome);
     if (!desk.hidden) renderDesk();
     const inspection = byId('inspection');
-    const functions = { why, trace, purchase: previewPurchase };
-    const headings = { purchase: 'Сравнение вложения', why: 'Почему такой план?', trace: 'Журнал расчёта' };
+    const functions = { why, trace, purchase: previewPurchase, search: searchComparison };
+    const headings = { purchase: 'Сравнение вложения', why: 'Почему такой план?', trace: 'Журнал расчёта',
+      search: 'Обычный и горячий поиск' };
     inspection.hidden = !state.inspect;
     inspection.innerHTML = state.inspect ? '<div class="section-head"><h2 id="inspection-title" tabindex="-1">'
       + headings[state.inspect] + '</h2>' + btn('close-inspect', 'Назад', { kind: 'quiet' }) + '</div>' + functions[state.inspect]() : '';
@@ -636,6 +757,7 @@
   async function advance() {
     const { time } = nextEvent();
     const previous = state.approved;
+    const beforeEvent = disruptionPending() && time === 1 ? financial(previous, problem()) : null;
     const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
     state.executing = true;
     state.panel = null;
@@ -675,11 +797,14 @@
         ? stillValid : Depot.startingBookings(revised);
       state.run = calculate({ initial, hot: false });
       state.searchProblem = revised;
+      state.replan = { before: previous, outcome: beforeEvent };
       state.notice = (state.disruption === 'delay' ? 'Рейс B задержался. Возврат в 02:00.' : 'Пост ' + p.posts + ' отключился до конца ночи.')
         + ' Уже потрачено ' + money(state.spent) + '. Было за будущие часы ' + money(previous.cost - state.spent)
         + ', новый прогноз ' + money(state.run.best.cost) + '. Заряд · ' + revised.buses.map(bus => bus.id + ' ' + number(revised.charge[bus.id]) + ' кВт·ч').join(', ') + '. Утверди обновлённый план.';
       state.approved = null;
       state.hotComparison = null;
+      state.hotPlans = null;
+      state.searchReview = null;
       state.panel = 'plan';
     } else {
       const departed = financial().outcomes.filter(bus => bus.departure === time);
@@ -706,18 +831,18 @@
 
   function runHot() {
     if (!editable() || state.hot || (learning && !state.guess)) return;
+    if (!state.run) handlers.plan();
+    const review = state.company ? searchPreview() : null;
     if (state.company) {
       const heated = Company.heat(state.company);
       if (!heated) return;
       state.company = heated;
       state.cash = heated.cash;
     }
-    if (!state.run) handlers.plan();
     const before = state.run.best;
     const ordinary = state.run.history[0];
     state.hot = true;
-    const hot = calculate({ hot: true, initial: state.run.initial });
-    hot.best = hot.best.score <= before.score + EPS ? hot.best : before;
+    const hot = review?.hot ?? hotRun();
     state.run = hot;
     state.searchProblem = problem();
     const firstHot = hot.history[0];
@@ -727,6 +852,7 @@
         + '%. Ход ' + (firstHot.accepted ? 'принят.' : 'отклонён.') : '';
     state.hotComparison = { before: before.cost, after: hot.best.cost, first };
     if (state.company) {
+      state.searchReview = review;
       state.hotPlans = { before, after: hot.best };
       state.notice = 'Электричество ' + money(before.cost) + ' → ' + money(hot.best.cost) + ' · С доплатой ' + money(hot.best.cost + 2)
         + (hot.best.score >= before.score - EPS ? ' · улучшения нет' : '') + '. −2 кр. сразу, ещё по −1 кр. в следующие две ночи. Повтор закрыт.';
@@ -768,7 +894,25 @@
       learning = false;
     },
     plan() { recalculate(); state.searchProblem = problem(); },
+    'choose-opening'() { if (!state.run) handlers.plan(); state.panel = 'plan'; },
+    'opening-0'() { choosePin({ bus: 'A', hour: 0, post: 0 }); },
+    'opening-1'() { choosePin({ bus: 'A', hour: 1, post: 0 }); },
+    'compare-search'() {
+      if (!state.run) handlers.plan();
+      state.inspect = 'search';
+    },
+    'apply-search-pin'() {
+      if (!editable() || state.hot) return;
+      const { alternative } = searchPreview();
+      if (alternative) choosePin(alternative.pin);
+      state.inspect = null;
+      state.panel = 'plan';
+    },
     approve() {
+      if (state.company?.night === 1 && !state.pin) {
+        state.panel = 'plan';
+        return;
+      }
       const plan = state.run.best;
       const missing = forecast(problem(), plan).filter(bus => !bus.ready).map(bus => bus.id);
       if (missing.length && !state.partialApproved) {
@@ -778,6 +922,12 @@
         return;
       }
       executeHour(problem(), plan);
+      if (state.company?.night === 1) {
+        const [early, late] = openingChoices(problem());
+        const outcome = financial(plan);
+        state.openingComparison = { closing: outcome.closing, saved: state.pin.hour === 1,
+          savings: early.outcome.energy - late.outcome.energy };
+      }
       state.approved = plan;
       state.partialApproved = false;
       state.notice = '';
@@ -785,7 +935,7 @@
     },
     'confirm-partial'() { handlers.approve(); },
     revise() { state.approved = null; },
-    hot() { runHot(); state.panel = null; },
+    hot() { runHot(); if (!state.company) state.panel = null; },
     why() { toggle('why'); },
     trace() { toggle('trace'); if (learning && state.result) state.tutorialDone = true; },
     'close-inspect'() { state.inspect = null; },
@@ -804,6 +954,12 @@
       }
     }
   };
+
+  function choosePin(pin) {
+    state.pin = pin;
+    handlers.plan();
+    state.notice = 'Брони пересчитаны. Проверь заряд, выезды и кассу.';
+  }
 
   function start(tutorial) {
     if (!tutorial && saved?.night > 1 && saved.cash >= 0 &&
@@ -904,7 +1060,7 @@
     } else if (action.startsWith('open-')) openPanel(action.slice(5));
     else if (action.startsWith('guess-') && learning) state.guess = action.slice(6);
     else if (action.startsWith('shop-')) state.shop = action.slice(5);
-    else if (action.startsWith('compare-') && editable()) {
+    else if (action.startsWith('compare-') && action !== 'compare-search' && editable()) {
       if (!state.run) handlers.plan();
       state.purchase = action.slice(8);
       state.inspect = 'purchase';
@@ -942,7 +1098,8 @@
     if (['start', 'continue', 'tutorial', 'next'].includes(action)) window.scrollTo(0, 0);
     if (state.inspect && (action.startsWith('compare-') || ['why', 'trace'].includes(action))) {
       byId('inspection-title')?.focus({ preventScroll: true });
-    } else if (state.panel && (action.startsWith('open-') || action.startsWith('select-') || action === 'close-inspect')) {
+    } else if (state.panel && (action.startsWith('open-') || action.startsWith('select-')
+      || ['choose-opening', 'apply-search-pin', 'close-inspect'].includes(action))) {
       byId(state.panel === 'plan' ? 'plan-title' : 'desk-title')?.focus({ preventScroll: true });
     } else if (previousPanel && (action === 'close-panel' || action.startsWith('open-'))) {
       restoreFocus(previousPanel);
@@ -955,9 +1112,7 @@
   document.addEventListener('change', event => {
     if (event.target.id !== 'priority' || !editable()) return;
     const [bus, hour] = event.target.value.split('-');
-    state.pin = bus ? { bus, hour: Number(hour), post: 0 } : null;
-    handlers.plan();
-    state.notice = 'Поиск пересчитал брони. Проверь заряд, выезды и кассу.';
+    choosePin(bus ? { bus, hour: Number(hour), post: 0 } : null);
     render();
     const control = byId('priority');
     control.closest('details').open = true;

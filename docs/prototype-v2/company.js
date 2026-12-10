@@ -15,7 +15,7 @@ const Company = (() => {
   };
   const nights = [
     { tariffs: [3, 1, 5], seed: 252 },
-    { tariffs: [5, 1, 7], seed: 4020695695 },
+    { tariffs: [6, 1, 7], seed: 4055616904 },
     { tariffs: [2, 5, 1], seed: 42, delayedB: true },
     { tariffs: [4, 1, 6], seed: 57 },
     { tariffs: [3, 2, 5], seed: 91 }
@@ -28,6 +28,7 @@ const Company = (() => {
   const HOT_RECOVERY = 2;
   const RESERVE = 6;
   function contractInfo(company) {
+    if (company.night === 4) return { tariffs: [3, 1, 3], seed: 57, heavyRoutes: true };
     return nights[company.night <= 2 ? company.night - 1 : 2 + (company.night - 3) % 3];
   }
 
@@ -61,10 +62,15 @@ const Company = (() => {
   }
 
   function makeProblem(company, completed = [], pin = null, inactiveRoutes = []) {
-    const { tariffs, delayedB } = contractInfo(company);
+    const { tariffs, delayedB, heavyRoutes } = contractInfo(company);
     const posts = owns(company, 'post') ? 2 : 1;
     const buses = D.routes(company.night < 3 ? 1 : 2, false)
       .map(bus => ({ ...bus, title: bus.id === 'A' ? 'Центр' : 'Парк', pay: company.night === 1 ? 5 : 6, fine: 2 }));
+    if (company.night === 2) buses[0].pay = 7;
+    if (heavyRoutes) {
+      Object.assign(buses[0], { departure: 3, need: 3, pay: 10 });
+      Object.assign(buses[1], { arrival: 1, need: 2 });
+    }
     if (delayedB) buses.find(bus => bus.id === 'B').arrival = 2;
     for (const route of missions) {
       if (owns(company, 'route' + route.id) && !inactiveRoutes.includes(route.id)) buses.push({ ...route });

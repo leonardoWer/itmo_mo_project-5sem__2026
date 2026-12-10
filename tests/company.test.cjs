@@ -20,8 +20,49 @@ test('закреплённая бронь меняет реальный план
     }
     return c.cash;
   };
-  assert.equal(playTwo(null), 8);
+  assert.equal(playTwo(null), 7);
   assert.equal(playTwo({ bus: 'A', hour: 1, post: 0 }), 14);
+});
+
+test('выбор брони в первой ночи дает два выполнимых плана за 7 и 5 кредитов', () => {
+  const c = C.create();
+  for (const [hour, bill, cash] of [[0, 7, 9], [1, 5, 11]]) {
+    const { run, result } = plan(c, { bus: 'A', hour, post: 0 });
+    assert.ok(result.outcomes.every(bus => bus.ready));
+    assert.ok(run.best.entries.some(e => e.bus === 'A' && e.hour === hour && e.power === 2));
+    assert.equal(result.energy, bill);
+    assert.equal(result.closing, cash);
+  }
+});
+
+test('во вторую ночь горячий поиск окупается до смены приоритета, после нее выгоднее сберечь кассу', () => {
+  const company = { ...C.create(), night: 2, cash: 11 };
+  const cold = plan(company);
+  const hot = plan(company, null, true);
+  assert.deepEqual(cold.run.initial, hot.run.initial);
+  assert.deepEqual(cold.run.history[0].move, hot.run.history[0].move);
+  assert.equal(cold.run.history[0].accepted, false);
+  assert.equal(hot.run.history[0].accepted, true);
+  const price = C.HOT_PRICE + C.HOT_RECOVERY;
+  assert.equal(hot.result.closing - cold.result.closing - price, 1);
+  const pin = { bus: 'A', hour: 1, post: 0 };
+  const pinned = plan(company, pin);
+  assert.equal(pinned.result.energy, hot.result.energy);
+  assert.ok(plan(company, pin, true).result.closing - pinned.result.closing - price < 0);
+});
+
+test('в четвертую ночь симплекс переносит 1 кВт A в дешевый час на тех же бронях', () => {
+  const company = { ...C.create(), night: 4, cash: 11, assets: ['post'] };
+  const { p, run } = plan(company);
+  const bookings = [...run.best.entries].sort((a, b) => a.hour - b.hour || a.bus.localeCompare(b.bus));
+  const upgraded = { ...p, limit: 4 };
+  const improved = D.evaluate(upgraded, bookings);
+  assert.equal(run.best.cost, 9);
+  assert.equal(improved.cost, 7);
+  assert.deepEqual(bookings.map(entry => entry.power), [2, 1, 2]);
+  assert.deepEqual(improved.entries.map(entry => entry.power), [1, 2, 2]);
+  assert.ok(improved.trace.some(pivot => pivot.phase === 2 && pivot.before === 9 && pivot.after === 7));
+  assert.equal(D.executeHour(upgraded, improved)[0].power, 1);
 });
 
 test('покупки списываются один раз, лицензия требует автобус, простой сохраняет содержание', () => {

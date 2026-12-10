@@ -33,9 +33,18 @@ function minimize(cost, constraints, labels) {
     });
   }
 
+  function allocation() {
+    const values = Array(n).fill(0);
+    basis.forEach((variable, i) => {
+      if (variable < n) values[variable] = Math.max(0, rows[i][rhs]);
+    });
+    return values;
+  }
+
   function pivot(index, column, phase) {
     if (pivots.length >= 10000) throw new Error('Превышен лимит поворотов симплекса');
     const before = -objective[rhs];
+    const beforeValues = phase === 2 ? allocation() : null;
     const leaving = names[basis[index]];
     const element = rows[index][column];
     const pivotRow = rows[index].map(value => value / element);
@@ -47,7 +56,8 @@ function minimize(cost, constraints, labels) {
       row[column] = 0;
     }
     basis[index] = column;
-    pivots.push({ phase, entering: names[column], leaving, before, after: -objective[rhs], element });
+    pivots.push({ phase, entering: names[column], leaving, before, after: -objective[rhs], element,
+      beforeValues, afterValues: phase === 2 ? allocation() : null });
   }
 
   function optimize(columns, phase) {
@@ -88,10 +98,7 @@ function minimize(cost, constraints, labels) {
 
   setObjective(names.map((_, j) => cost[j] ?? 0));
   optimize(artificialStart, 2);
-  const values = Array(n).fill(0);
-  basis.forEach((variable, i) => {
-    if (variable < n) values[variable] = Math.max(0, rows[i][rhs]);
-  });
+  const values = allocation();
   return { values, cost: values.reduce((total, x, i) => total + x * cost[i], 0), pivots };
 }
 
