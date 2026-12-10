@@ -1,36 +1,62 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-view="menu">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101b2c">
   <title>Ночная смена V2 — директор депо</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=3">
   <link rel="stylesheet" href="../versions.css?v=1">
   <script src="simplex.js" defer></script>
   <script src="model.js" defer></script>
-  <script src="game.js" defer></script>
+  <script src="game.js?v=3" defer></script>
   <script src="../versions.js?v=1" data-version="prototype-v2" defer></script>
 </head>
 <body>
-  <header class="masthead">
-    <div class="top wrap">
-      <a class="brand" href="./index.html"><span class="brand-icon" aria-hidden="true">⚡</span> Ночная смена</a>
-      <button type="button" class="quiet reset" data-action="reset">Начать заново</button>
+  <main id="menu" class="opening" aria-labelledby="menu-title">
+    <div class="opening-content">
+      <small class="version-mark">Прототип · версия 2</small>
+      <h1 id="menu-title">Ночная<br>смена</h1>
+      <p class="opening-intro">До рассвета нужно выпустить автобусы. Возьми смену под своё управление.</p>
+      <div class="opening-actions">
+        <button type="button" class="entrance" data-action="start">
+          <img src="../prototype/art/bus-mint.webp" alt="">
+          <span><strong>Новая игра</strong><small>Две смены и городской контракт</small></span><span class="arrow" aria-hidden="true">→</span>
+        </button>
+        <button type="button" class="entrance" data-action="tutorial">
+          <img src="../prototype/art/foreman.webp" alt="">
+          <span><strong>Обучение</strong><small>Одна пробная смена с Катушкой</small></span><span class="arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
+      <small class="author-credit">Лев Левахин · Андрей Останин</small>
     </div>
-    <div id="board" class="board wrap" aria-label="Табло депо"></div>
-  </header>
-  <main class="wrap workspace">
-    <section class="scene panel" aria-labelledby="shift-title">
-      <div id="scene-copy"></div>
-      <div id="fleet" class="fleet" aria-label="Автобусы смены"></div>
-    </section>
-    <div class="desktop">
-      <section id="schedule" class="panel schedule" aria-labelledby="plan-title"></section>
-      <section id="desk" class="panel desk" aria-labelledby="desk-title"></section>
-    </div>
-    <section id="inspection" class="panel inspection" aria-labelledby="inspection-title" hidden></section>
   </main>
+
+  <div id="game" hidden>
+    <header class="masthead">
+      <div class="top wrap">
+        <button type="button" class="quiet menu-back" data-action="menu">‹ Главное меню</button>
+        <div class="brand">Ночная смена <small>V2</small></div>
+        <button type="button" class="quiet reset" data-action="reset">Начать заново</button>
+      </div>
+      <div id="board" class="board wrap" aria-label="Табло депо"></div>
+    </header>
+    <main class="workspace">
+      <section id="yard" class="scene" aria-labelledby="shift-title">
+        <div class="yard-art" aria-hidden="true"></div>
+        <div class="yard-light" aria-hidden="true"></div>
+        <div id="scene-copy"></div>
+        <div id="yard-objects" class="yard-objects" aria-label="Объекты депо"></div>
+        <div id="fleet" class="fleet" aria-label="Автобусы смены"></div>
+        <div id="coach" class="coach" hidden></div>
+        <div id="event-note" class="event-note" hidden></div>
+        <div id="operation" class="operation" aria-label="Ход смены"></div>
+      </section>
+      <section id="schedule" class="drawer" aria-labelledby="plan-title" hidden></section>
+      <section id="desk" class="drawer" aria-labelledby="desk-title" hidden></section>
+      <section id="inspection" class="drawer inspection" aria-labelledby="inspection-title" hidden></section>
+    </main>
+  </div>
   <p id="announcement" class="sr-only" role="status"></p>
 </body>
 </html>

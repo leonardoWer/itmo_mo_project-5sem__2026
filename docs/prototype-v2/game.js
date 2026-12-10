@@ -10,14 +10,19 @@
   const empty = { entries: [], cost: 0 };
   const sprites = { A: 'mint', B: 'amber', C: 'lavender' };
   const titles = ['', 'Первый выпуск', 'Срочный рейс', 'Городской контракт'];
+  const art = '../prototype/art/';
+  const panels = { plan: 'schedule', routes: 'desk', equipment: 'desk', staff: 'desk' };
   let state;
   let snapshot;
+  let playing = false;
+  let learning = false;
 
   function begin(shift = 1, cash = 8, posts = 1, staff = 'regular', core = 0, mode = null, seed = shift === 1 ? 252 : 42) {
     snapshot = { shift, cash, posts, staff, core, mode, seed };
     state = {
       ...snapshot, urgent: false, hot: false, completed: [], spent: 0, disruption: null,
-      run: null, approved: null, result: null, view: 'routes', inspect: null, notice: '',
+      run: null, approved: null, result: null, panel: null, inspect: null, notice: '',
+      tutorialDone: false, executing: false,
       cityOffer: shift === 3, finished: false, hotComparison: null
     };
   }
@@ -89,23 +94,65 @@
   }
 
   function renderScene(p, outcome) {
-    const copy = state.mode === 'tariff' ? 'Проверь, окупится ли найм при тарифах 5, 1 и 7 кр./кВт·ч. Прогнозы есть на вкладке «Команда».'
-      : state.shift === 1
-      ? 'Проведи четыре обязательных выезда за две смены и сохрани в кассе не меньше 12 кредитов.'
-      : state.shift === 2 ? 'Возьми срочный рейс или сохрани запас. Второй пост открывает городской контракт.'
-        : 'Два автобуса выезжают в 02:00. Во втором часу им нужна общая мощность подстанции.';
-    byId('scene-copy').innerHTML = '<p class="kicker">' + (state.shift <= 2 ? 'Смена ' + state.shift + ' из 2' : 'Дополнительная смена')
-      + ' · Директор депо</p><h1 id="shift-title">' + titles[state.shift] + '</h1><p class="scene-copy">' + copy + '</p>';
-    byId('fleet').innerHTML = outcome.outcomes.map(bus => {
+    const yard = byId('yard');
+    yard.dataset.shift = state.shift;
+    yard.dataset.sky = state.result || state.finished ? 'dawn' : p.start > 0 ? 'late' : 'night';
+    const copy = learning ? 'Подготовь два автобуса и выпусти их по плану диспетчерской.'
+      : state.mode === 'tariff' ? 'Окупится ли найм на дорогом тарифе? Сравни прогноз у Катушки.'
+      : state.shift === 1 ? 'Четыре обязательных выезда за две смены. Цель по кассе — 12 кр.'
+        : state.shift === 2 ? 'У ворот ждёт предложение срочного рейса.'
+          : 'Город ждёт два одновременных выезда в 02:00.';
+    byId('scene-copy').innerHTML = '<p class="kicker">' + (learning ? 'Пробная смена'
+      : state.shift <= 2 ? 'Смена ' + state.shift + ' из 2' : 'Дополнительная смена')
+      + '</p><h1 id="shift-title">' + titles[state.shift] + '</h1><p class="scene-copy">' + copy + '</p>';
+    const target = learning && !state.tutorialDone && !state.result
+      ? (!state.run ? 'plan' : !state.hot && !state.approved ? 'staff' : null) : null;
+    function landmark(panel, name, status, image, highlight = false) {
+      const selected = state.panel === panel;
+      return '<button type="button" class="landmark' + (target === panel ? ' tutorial-target' : '') + '" data-action="open-' + panel
+        + '" aria-controls="' + panels[panel] + '" aria-expanded="' + selected + '">'
+        + (image ? '<img alt="" src="' + art + image + '.webp">' : '<span class="plan-illustration" aria-hidden="true"><i></i><i></i><i></i></span>')
+        + '<span class="signal' + (highlight ? ' alert' : '') + '" aria-hidden="true"></span><span>' + name
+        + '<small>' + status + '</small></span></button>';
+    }
+
+    const assignments = currentPlan().entries.filter(entry => entry.hour === p.start && entry.power > EPS);
+    const failure = state.disruption === 'break';
+    const available = p.availability[Math.min(p.start, p.tariffs.length - 1)];
+    const posts = Array.from({ length: state.posts }, (_, index) => {
+      const active = assignments.find(entry => entry.post === index);
+      const offline = index >= available;
+      return '<div class="yard-post" style="--x:' + (index ? 69 : 51) + '%;--mobile-x:' + (index ? 66 : 34)
+        + '%" data-working="' + !offline + '" data-load="' + Boolean(active && state.approved) + '">'
+        + '<img alt="" src="' + art + 'charger.webp"><small>Пост ' + (index + 1)
+        + (offline ? ' · отключён' : active ? ' · ' + number(active.power) + ' кВт' : '') + '</small></div>';
+    }).join('');
+    byId('yard-objects').innerHTML =
+      landmark('equipment', 'Подстанция', failure ? 'Авария' : available + ' ' + (available === 1 ? 'пост' : 'поста') + ' · ' + p.limit + ' кВт', 'substation', failure)
+      + landmark('staff', 'Катушка', state.hot ? 'Поиск на высокой T' : STAFF[state.staff].name, 'foreman')
+      + landmark('plan', 'Пульт смены', state.result ? 'Итоги' : state.run ? 'Брони и мощность' : 'Построить план')
+      + landmark('routes', 'Ворота', state.shift === 2 && !state.urgent && editable() ? 'Предложение C' : 'Рейсы и договоры', 'gate')
+      + posts;
+
+    byId('fleet').innerHTML = outcome.outcomes.map((bus, index) => {
       const departed = bus.departure <= p.start;
-      const charge = departed ? bus.total : p.charge[bus.id];
-      const ready = state.run && bus.ready;
-      return '<div class="bus-card"><img alt="" src="../prototype/art/bus-' + sprites[bus.id] + '.webp"><strong>Рейс ' + bus.id
-        + ' · ' + clock(bus.departure) + '</strong><progress value="' + charge + '" max="' + bus.need
-        + '" aria-label="Фактический заряд рейса ' + bus.id + '"></progress><small>' + number(charge) + ' / ' + bus.need
-        + ' кВт·ч</small><small class="' + (ready ? 'good' : state.run ? 'warn' : '') + '">'
-        + (departed ? (bus.ready ? 'Выехал' : 'Рейс сорван') : state.run ? (ready ? 'Успеет по плану' : 'Риск срыва') : 'В расписании')
-        + '</small></div>';
+      const assignment = assignments.find(entry => entry.bus === bus.id);
+      const away = !departed && bus.arrival > p.start;
+      const charging = assignment && state.approved;
+      const position = departed && bus.ready ? [88 - index * 10, 64 - index * 7]
+        : away ? [87, 67 + index * 2]
+          : assignment && state.approved ? [assignment.post ? 70 : 51, 70] : [21 + index * 29, 68];
+      const status = departed ? (bus.ready ? 'В городе' : 'Срыв рейса')
+        : away ? (state.disruption === 'delay' ? 'Задержка · ' : 'Вернётся · ') + clock(bus.arrival)
+          : charging ? 'На посту ' + (assignment.post + 1) + ' · ' + number(assignment.power) + ' кВт'
+            : number(p.charge[bus.id]) + ' / ' + bus.need + ' кВт·ч';
+      const css = departed ? (bus.ready ? 'is-departed' : 'is-missed') : away ? 'is-late' : charging ? 'is-charging' : '';
+      return '<button type="button" class="bus ' + css + '" data-action="open-routes" data-route="' + bus.id
+        + '" aria-controls="desk" aria-expanded="' + (state.panel === 'routes') + '" style="--x:' + position[0]
+        + '%;--y:' + position[1] + '%;--mobile-x:' + (17 + index * 33) + '%;--mobile-y:' + (departed && bus.ready ? 54 : 62)
+        + '%"><img alt="" src="' + art + 'bus-' + sprites[bus.id] + '.webp"><span class="bus-name">Рейс '
+        + bus.id + ' · ' + clock(bus.departure) + '</span><progress value="' + p.charge[bus.id] + '" max="' + bus.need
+        + '" aria-label="Фактический заряд рейса ' + bus.id + '"></progress><span class="bus-status">' + status + '</span></button>';
     }).join('');
   }
 
@@ -138,37 +185,30 @@
     else if (state.result) body = resultView();
     else if (state.cityOffer) body = '<p>Город платит ' + money(14) + ' за два выезда. A нужно 3 кВт·ч, B вернётся ко второму часу и требует 2 кВт·ч.</p>'
       + (state.posts < 2 ? '<p class="notice">Контракт закрыт. В первом часу A получит максимум 2 кВт·ч. Во втором A и B одновременно нужен пост.</p>' : '')
-      + '<div class="actions">' + btn('city-accept', 'Принять контракт', { kind: 'primary', disabled: state.posts < 2 })
-      + (state.posts > 1 ? btn('grid', 'Прогноз сети · 3 и 4 кВт') : '')
-      + btn('city-decline', 'Завершить игру') + '</div>';
-    else if (!state.run) body = '<p class="dim">Диспетчерская найдёт брони и рассчитает мощность в каждом часу.</p>'
-      + planGrid(p, empty) + '<div class="actions">' + btn('plan', 'Посмотреть план', { kind: 'primary' }) + '</div>';
+      + '<div class="actions">' + (state.posts > 1 ? btn('grid', 'Прогноз сети · 3 и 4 кВт') : '')
+      + (state.posts > 1 ? btn('city-decline', 'Завершить игру') : '') + '</div>';
+    else if (!state.run) body = '<p class="dim">Диспетчерская готовит план.</p>';
     else {
       const partial = outcome.outcomes.filter(bus => !bus.ready);
-      const next = nextEvent();
       body = '<p class="' + (partial.length ? 'warn' : 'good') + '">'
         + (partial.length ? 'Частичный план · под угрозой ' + partial.map(bus => bus.id).join(', ')
           : 'Все принятые рейсы успевают по плану') + '</p>'
         + planGrid(p, currentPlan(), { completed: state.completed })
         + '<p class="dim">Энергия ' + money(outcome.energy) + ' · Прогноз кассы ' + money(outcome.closing) + '</p>'
-        + '<div class="actions">' + (state.approved
-          ? btn('advance', 'До события · ' + clock(next.time), { kind: 'primary' })
-          : btn('approve', partial.length ? 'Утвердить частичный план' : 'Утвердить план', { kind: 'primary' }))
-        + (state.approved && !p.start ? btn('revise', 'Изменить решение') : '')
-        + (!state.approved && !state.hot ? btn('hot', 'Наорать · 1 кр.', { kind: 'danger' }) : '')
+        + '<div class="actions">' + (state.approved && !p.start ? btn('revise', 'Изменить решение') : '')
         + btn('why', 'Почему такой план?', { pressed: state.inspect === 'why' })
         + (p.start ? btn('trace', 'Шаг расчёта', { pressed: state.inspect === 'trace' }) : '') + '</div>';
     }
-    byId('schedule').innerHTML = '<div class="section-head"><h2 id="plan-title">'
+    byId('schedule').innerHTML = '<div class="section-head"><div><h2 id="plan-title" tabindex="-1">'
       + (state.result || state.finished ? 'Итог смены' : state.cityOffer ? 'Предложение города' : 'План зарядки')
       + '</h2><small>' + clock(p.start) + ' · ' + (state.result || state.finished ? 'Расчёт закрыт' : state.approved ? 'План утверждён' : 'Время на паузе')
-      + '</small></div>' + body + (state.notice ? '<p class="notice">' + state.notice + '</p>' : '');
+      + '</small></div>' + btn('close-panel', 'Закрыть', { kind: 'quiet' }) + '</div>' + body;
   }
 
   function resultView() {
     const { result } = state;
     const coreGoal = state.core === 4 && state.cash >= 12;
-    const header = state.cash < 0 ? 'Депо обанкротилось'
+    const header = learning ? 'Пробный выезд завершён' : state.cash < 0 ? 'Депо обанкротилось'
       : state.mode === 'tariff' ? 'Проверка найма завершена'
       : state.shift === 2 ? (coreGoal ? 'Цель выполнена' : 'Цель двух смен пока не выполнена')
       : state.shift === 3 ? (result.outcomes.every(bus => bus.ready) ? 'Городской контракт выполнен' : 'Городской контракт закрыт со срывом')
@@ -183,13 +223,15 @@
     return '<h3 class="' + (state.cash < 0 ? 'bad' : 'good') + '">' + header + '</h3>'
       + (state.shift === 2 ? '<p>Обязательные выезды ' + state.core + '/4 · Касса ' + money(state.cash) + ' из 12 кр.</p>' : '')
       + '<dl class="numbers">' + rows.map(([label, amount]) => '<dt>' + label + '</dt><dd>' + amount + '</dd>').join('') + '</dl>'
-      + '<div class="actions">' + (state.cash >= 0 && !state.finished && state.shift < 3 && state.mode !== 'tariff'
+      + '<div class="actions">' + (learning
+        ? (state.tutorialDone ? btn('start', 'Начать основную игру', { kind: 'primary' }) : '') + btn('trace', 'Шаг расчёта')
+        : (state.cash >= 0 && !state.finished && state.shift < 3 && state.mode !== 'tariff'
         ? btn('next', state.shift === 1 ? 'Ко второй смене' : 'Посмотреть городской контракт', { kind: 'primary' }) : '')
       + btn('replay', 'Переиграть смену') + btn('trace', 'Шаг расчёта', { pressed: state.inspect === 'trace' })
       + (state.shift === 1 && !state.mode ? btn('tariff-replay', 'Проверить найм на дорогом тарифе') : '')
       + (state.shift === 2 && state.posts === 2 && !state.mode ? btn('break-replay', 'Проверить смену с поломкой') : '')
       + (state.shift === 3 && !state.mode ? btn('delay-replay', 'Проверить смену с задержкой') : '')
-      + (state.mode ? btn('regular-replay', 'Вернуться к обычной смене') : '') + '</div>';
+      + (state.mode ? btn('regular-replay', 'Вернуться к обычной смене') : '')) + '</div>';
   }
 
   function editable() {
@@ -197,12 +239,13 @@
   }
 
   function routePanel(p, outcome) {
-    const list = outcome.outcomes.map(bus => '<div class="box charge"><h3>Рейс ' + bus.id
+    const list = outcome.outcomes.map(bus => '<div class="box charge"><img alt="" src="' + art + 'bus-' + sprites[bus.id]
+      + '.webp"><div><h3>Рейс ' + bus.id
       + ' · ' + money(bus.pay) + '</h3><small>Возврат ' + clock(bus.arrival) + ' · Выезд ' + clock(bus.departure)
       + '</small><p>Заряд к выезду ' + (state.run || state.result ? number(bus.total) + ' / ' : '') + bus.need + ' кВт·ч'
       + (state.run || state.result ? '<strong class="' + (bus.ready ? 'good' : 'warn') + '"> · '
         + (bus.departure <= p.start ? (bus.ready ? 'выехал' : 'сорван') : (bus.ready ? 'успеет' : 'не успеет')) + '</strong>' : '')
-      + '</p></div>').join('');
+      + '</p></div></div>').join('');
     const urgent = state.shift === 2 && editable()
       ? '<div class="box"><h3>Срочный рейс C</h3><p>Оплата 9 кр. · Штраф 2 кр.</p><small>02:00 выезд · 2 кВт·ч за второй час. Отказ освобождает час в графике для B.</small>'
         + '<div class="actions">' + btn('urgent', state.urgent ? 'Отказаться от C' : 'Взять рейс C', { pressed: state.urgent }) + '</div>'
@@ -227,7 +270,10 @@
     if (!editable() && !(state.run && !state.approved && !state.result && !state.finished)) {
       return '<div class="box"><h3>' + STAFF[state.staff].name + ' · в штате</h3><p>Оклад ' + money(STAFF[state.staff].salary) + ' за смену.</p></div>';
     }
-    return '<p class="dim">Диспетчерская делает до 24 попыток за запуск. Найм действует и в следующих сменах.</p>'
+    const hotControl = !state.approved && !state.hot && state.run && !state.result && !state.cityOffer
+      ? '<div class="box"><h3>Внеплановый поиск</h3><small>За 1 кр. стартовая температура вырастет до 8. Неудачный поиск тоже войдёт в расходы.</small><div class="actions">'
+        + btn('hot', 'Наорать · 1 кр.', { kind: 'danger' }) + '</div></div>' : '';
+    return hotControl + (learning ? '' : '<p class="dim">Диспетчерская делает до 24 попыток за запуск. Найм действует и в следующих сменах.</p>'
       + Object.entries(STAFF).filter(([id]) => state.staff === 'regular' || id === state.staff).map(([id, person]) => {
         const candidate = calculate({ staff: id }).best;
         const cost = id !== state.staff ? person.hire : 0;
@@ -238,17 +284,17 @@
           + ' · Касса после смены ' + money(forecastCash) + '</p>'
           + (id !== 'regular' && state.staff === 'regular' && editable() ? '<div class="actions">'
             + btn('hire-' + id, 'Нанять за ' + money(cost), { disabled: state.cash < cost }) + '</div>' : '') + '</div>';
-      }).join('')
+      }).join(''))
       + (state.hotComparison ? '<p class="notice">Обычный поиск ' + money(state.spent + state.hotComparison.before)
         + ' · После запуска ' + money(state.spent + state.hotComparison.after) + ' · Доплата 1 кр.</p>' : '');
   }
 
   function renderDesk(p, outcome) {
-    const tabs = [['routes', 'Рейсы смены'], ['equipment', 'Техника'], ['staff', 'Команда']];
-    byId('desk').innerHTML = '<h2 id="desk-title">Диспетчерская</h2><div class="desk-tabs">'
-      + tabs.map(([id, label]) => btn('tab-' + id, label, { pressed: state.view === id })).join('') + '</div>'
-      + '<div class="desk-body">' + (state.view === 'routes' ? routePanel(p, outcome)
-        : state.view === 'equipment' ? equipmentPanel() : dispatchPanel()) + '</div>';
+    const titles = { routes: 'Ворота · рейсы', equipment: 'Подстанция', staff: 'Катушка · диспетчерская' };
+    byId('desk').innerHTML = '<div class="section-head"><h2 id="desk-title" tabindex="-1">' + titles[state.panel]
+      + '</h2>' + btn('close-panel', 'Закрыть', { kind: 'quiet' }) + '</div><div class="desk-body">'
+      + (state.panel === 'routes' ? routePanel(p, outcome)
+        : state.panel === 'equipment' ? equipmentPanel() : dispatchPanel()) + '</div>';
   }
 
   function changedCells(a, b) {
@@ -344,26 +390,93 @@
       + '<details><summary>Все попытки отжига</summary><div class="trace">' + run.history.map(row).join('') + '</div></details>';
   }
 
+  function renderOperation(p, outcome) {
+    let action;
+    let label;
+    let caption;
+    if (state.finished) {
+      action = 'menu'; label = 'В главное меню'; caption = 'Кампания завершена · ' + money(state.cash) + ' в кассе';
+    } else if (state.result) {
+      action = learning && state.tutorialDone ? 'start' : 'open-plan';
+      label = learning && state.tutorialDone ? 'К основной игре' : 'Итоги смены';
+      caption = (learning ? 'Пробный выезд завершён' : 'Смена закрыта') + ' · Остаток ' + money(state.cash);
+    } else if (state.cityOffer) {
+      action = state.posts >= 2 ? 'city-accept' : 'city-decline';
+      label = state.posts >= 2 ? 'Принять контракт' : 'Завершить игру';
+      caption = state.posts >= 2 ? 'Город предлагает 14 кр. за два выезда' : 'Для городского контракта нужны два поста';
+    } else if (!state.run) {
+      action = 'open-plan'; label = 'Построить план'; caption = 'На пульте диспетчерской появятся брони и мощность.';
+    } else if (state.approved) {
+      action = 'advance'; label = 'До события · ' + clock(nextEvent().time); caption = 'Депо исполняет утверждённый план.';
+    } else {
+      const missed = outcome.outcomes.some(bus => !bus.ready);
+      action = 'approve'; label = missed ? 'Утвердить частичный план' : 'Утвердить план';
+      caption = 'Электричество ' + money(outcome.energy) + ' · Прогноз кассы ' + money(outcome.closing);
+    }
+    byId('operation').innerHTML = '<div class="op-clock">' + clock(p.start) + '<small>Время в депо</small></div><p>'
+      + (state.executing ? 'Посты исполняют план текущего часа.' : caption) + '</p>'
+      + btn(action, state.executing ? 'Смена идёт…' : label, { kind: 'primary', disabled: state.executing });
+    const note = byId('event-note');
+    note.hidden = learning || !state.notice;
+    note.textContent = state.notice;
+    renderCoach();
+  }
+
+  function renderCoach() {
+    const coach = byId('coach');
+    coach.hidden = !learning;
+    if (!learning) return;
+    let message;
+    if (state.tutorialDone) message = 'Обучение пройдено. В основной игре появятся контракты, покупка второго поста и перепланирование.';
+    else if (state.result) message = 'Открой «Шаг расчёта» в итогах. Сравни решение отжига и реальный поворот симплекса.';
+    else if (state.approved) message = 'Автобус встал на пост. Нажми «До события» и посмотри, кто готов к выезду.';
+    else if (state.hot) message = 'Счёт снизился с 7 до 5 кр. Отжиг попробовал другую бронь, а симплекс подобрал мощности. Утверди план.';
+    else if (state.run) message = 'План стоит 7 кр. Открой Катушку и нажми «Наорать», чтобы поиск попробовал пройти через более дорогой вариант.';
+    else message = 'Открой «Пульт смены». Диспетчер сам предложит, кто и когда займёт пост.';
+    const step = state.tutorialDone ? 6 : state.result ? 5 : state.approved ? 4 : state.hot ? 3 : state.run ? 2 : 1;
+    coach.innerHTML = '<img alt="" src="' + art + 'foreman.webp"><div><strong>Семён «Катушка» · ' + (step < 6 ? 'шаг ' + step + ' из 5' : 'обучение завершено')
+      + '</strong><p>' + message + '</p></div>';
+  }
+
   function render() {
+    byId('menu').hidden = playing;
+    byId('game').hidden = !playing;
+    document.documentElement.dataset.view = playing ? (learning ? 'training' : 'game') : 'menu';
+    if (!playing) return;
     const p = problem();
     const outcome = state.result ?? financial();
     if (state.run && !state.searchProblem) state.searchProblem = p;
     renderBoard(p, outcome);
     renderScene(p, outcome);
-    renderSchedule(p, outcome);
-    renderDesk(p, outcome);
+    renderOperation(p, outcome);
+    const schedule = byId('schedule');
+    const desk = byId('desk');
+    schedule.hidden = state.panel !== 'plan' || Boolean(state.inspect);
+    schedule.classList.toggle('results', Boolean(state.result));
+    desk.hidden = !state.panel || state.panel === 'plan' || Boolean(state.inspect);
+    if (!schedule.hidden) renderSchedule(p, outcome);
+    if (!desk.hidden) renderDesk(p, outcome);
     const inspection = byId('inspection');
     const functions = { compare, grid: gridComparison, why, trace };
     const headings = { compare: 'До и после покупки', grid: 'Лимит подстанции', why: 'Почему такой план?', trace: 'Журнал расчёта' };
     inspection.hidden = !state.inspect;
     inspection.innerHTML = state.inspect ? '<div class="section-head"><h2 id="inspection-title" tabindex="-1">'
-      + headings[state.inspect] + '</h2>' + btn('close-inspect', 'Свернуть') + '</div>' + functions[state.inspect]() : '';
+      + headings[state.inspect] + '</h2>' + btn('close-inspect', 'Назад', { kind: 'quiet' }) + '</div>' + functions[state.inspect]() : '';
+    measureHud();
   }
 
-  function advance() {
+  async function advance() {
     const { time } = nextEvent();
     const previous = state.approved;
+    const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    state.executing = true;
+    state.panel = null;
+    state.inspect = null;
+    render();
+    let positions;
     while (state.completed.length < time) {
+      if (animate) await new Promise(resolve => setTimeout(resolve, 320));
+      positions = rememberBuses();
       const p = problem();
       const entries = executeHour(p, state.approved);
       state.spent += entries.reduce((sum, entry) => sum + entry.power * p.tariffs[entry.hour], 0);
@@ -371,6 +484,10 @@
       const remaining = state.approved.entries.filter(entry => entry.hour >= state.completed.length);
       state.approved = { ...state.approved, entries: remaining, cost: remaining.reduce((sum, entry) =>
         sum + entry.power * p.tariffs[entry.hour], 0) };
+      if (state.completed.length < time && animate) {
+        render();
+        moveBuses(positions, 305);
+      }
     }
     const p = problem();
     if (time === p.tariffs.length) {
@@ -379,6 +496,7 @@
       state.cash = state.result.closing;
       if (state.shift <= 2) state.core += state.result.outcomes.filter(bus => bus.id !== 'C' && bus.ready).length;
       state.notice = '';
+      state.panel = 'plan';
     } else if (time === 1 && disruptionPending()) {
       state.disruption = state.mode;
       const revised = problem();
@@ -399,6 +517,7 @@
         ...arrivals.map(bus => 'Рейс ' + bus.id + ' прибыл.')].join(' ');
     }
     announce(state.notice || 'Смена завершена');
+    return positions;
   }
 
   function runHot() {
@@ -421,6 +540,9 @@
   }
 
   const handlers = {
+    start() { start(false); },
+    tutorial() { start(true); },
+    menu() { playing = false; },
     plan() { recalculate(); state.searchProblem = problem(); },
     approve() {
       const plan = state.run.best;
@@ -429,17 +551,18 @@
       executeHour(problem(), plan);
       state.approved = plan;
       state.notice = '';
+      state.panel = null;
     },
     revise() { state.approved = null; },
-    advance,
     urgent() { state.urgent = !state.urgent; recalculate(); state.searchProblem = problem(); },
-    buy() { state.posts = 2; state.cash -= POST_PRICE; state.inspect = null; handlers.plan(); },
-    hot: runHot,
+    buy() { state.posts = 2; state.cash -= POST_PRICE; state.inspect = null; state.panel = null; handlers.plan(); },
+    hot() { runHot(); state.panel = null; },
     why() { toggle('why'); },
-    trace() { toggle('trace'); },
+    trace() { toggle('trace'); if (learning && state.result) state.tutorialDone = true; },
     compare() { toggle('compare'); },
     grid() { toggle('grid'); },
     'close-inspect'() { state.inspect = null; },
+    'close-panel'() { state.panel = null; },
     reset() { begin(); },
     replay() { replay(snapshot.mode); },
     'tariff-replay'() { replay('tariff', 4020695695); },
@@ -447,9 +570,21 @@
     'break-replay'() { replay('break'); },
     'delay-replay'() { replay('delay'); },
     next() { begin(state.shift + 1, state.cash, state.posts, state.staff, state.core); },
-    'city-accept'() { state.cityOffer = false; handlers.plan(); },
-    'city-decline'() { state.cityOffer = false; state.finished = true; }
+    'city-accept'() { state.cityOffer = false; handlers.plan(); state.panel = 'plan'; },
+    'city-decline'() { state.cityOffer = false; state.finished = true; state.panel = 'plan'; }
   };
+
+  function start(tutorial) {
+    learning = tutorial;
+    playing = true;
+    begin();
+  }
+
+  function openPanel(panel) {
+    state.inspect = null;
+    state.panel = state.panel === panel ? null : panel;
+    if (state.panel === 'plan' && !state.run && !state.cityOffer && !state.finished) handlers.plan();
+  }
 
   function replay(mode, seedOverride) {
     const { shift, cash, posts, staff, core, seed } = snapshot;
@@ -460,11 +595,58 @@
     state.inspect = state.inspect === view ? null : view;
   }
 
+  function rememberBuses() {
+    return new Map([...document.querySelectorAll('.bus')].map(bus => [bus.dataset.route, bus.getBoundingClientRect()]));
+  }
+
+  function moveBuses(previous, duration = 650) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const bus of document.querySelectorAll('.bus')) {
+      const before = previous.get(bus.dataset.route);
+      if (!before) continue;
+      const after = bus.getBoundingClientRect();
+      const x = before.x - after.x;
+      const y = before.y - after.y;
+      if (Math.abs(x) + Math.abs(y) < 3) continue;
+      bus.animate([
+        { transform: 'translate(-50%, -50%) translate(' + x + 'px, ' + y + 'px)' },
+        { transform: 'translate(-50%, -50%)' }
+      ], { duration, easing: 'cubic-bezier(.16,.68,.26,.99)' });
+    }
+  }
+
+  function restoreFocus(panel) {
+    document.querySelector('.landmark[data-action="open-' + panel + '"]')?.focus({ preventScroll: true });
+  }
+
   document.addEventListener('click', event => {
     const button = event.target.closest('button[data-action]');
-    if (!button || button.disabled) return;
+    if (!button || button.disabled || state.executing) return;
     const action = button.dataset.action;
-    if (action.startsWith('tab-')) state.view = action.slice(4);
+    if (action === 'advance') {
+      advance().then(positions => {
+        state.executing = false;
+        render();
+        if (positions) moveBuses(positions);
+        (state.result ? byId('plan-title') : document.querySelector('#operation .primary'))?.focus({ preventScroll: true });
+      }).catch(error => {
+        state.executing = false;
+        state.notice = 'План остановлен. ' + error.message;
+        state.approved = null;
+        render();
+      });
+      return;
+    }
+    if (learning && action === 'approve' && !state.hot) {
+      openPanel('staff');
+      render();
+      byId('desk-title')?.focus();
+      announce('Перед утверждением плана попробуй внеплановый поиск у Катушки.');
+      return;
+    }
+    const previousPanel = state.panel;
+    const motion = action === 'approve' ? rememberBuses() : null;
+    if (action.startsWith('open-')) openPanel(action.slice(5));
     else if (action.startsWith('hire-')) {
       state.staff = action.slice(5);
       state.cash -= STAFF[state.staff].hire;
@@ -478,21 +660,49 @@
         state.approved = null;
       }
     }
-    if (['approve', 'advance', 'urgent', 'next', 'replay', 'reset', 'city-decline'].includes(action)) state.inspect = null;
+    if (['approve', 'urgent', 'next', 'replay', 'reset', 'city-decline'].includes(action)) state.inspect = null;
     render();
-    if (['why', 'trace', 'compare', 'grid'].includes(action) && state.inspect) {
-      byId('inspection').style.scrollMarginTop = (document.querySelector('.masthead').offsetHeight + 16) + 'px';
-      byId('inspection-title').focus({ preventScroll: true });
-      byId('inspection').scrollIntoView({ block: 'start' });
-    } else if (button === document.activeElement || button.isConnected) {
+    if (motion) moveBuses(motion);
+    if (!playing) {
+      window.scrollTo(0, 0);
+      document.querySelector('.opening [data-action="start"]').focus({ preventScroll: true });
       return;
-    } else {
-      const desired = action === 'close-inspect' ? null : document.querySelector('button[data-action="' + action + '"]:enabled');
-      const target = desired ?? document.querySelector('#schedule button.primary:enabled, #schedule button:enabled');
-      target?.focus({ preventScroll: true });
-      if (action.endsWith('-replay') || ['next', 'replay', 'buy'].includes(action)) window.scrollTo(0, 0);
+    }
+    if (action.endsWith('-replay') || ['start', 'tutorial', 'next', 'replay', 'reset'].includes(action)) window.scrollTo(0, 0);
+    if (state.inspect && ['why', 'trace', 'compare', 'grid'].includes(action)) {
+      byId('inspection-title')?.focus({ preventScroll: true });
+    } else if (state.panel && (action.startsWith('open-') || ['close-inspect', 'city-accept', 'city-decline'].includes(action))) {
+      byId(state.panel === 'plan' ? 'plan-title' : 'desk-title')?.focus({ preventScroll: true });
+    } else if (previousPanel && (action === 'close-panel' || action.startsWith('open-'))) {
+      restoreFocus(previousPanel);
+    } else if (!button.isConnected || ['start', 'tutorial', 'reset'].includes(action)) {
+      const visible = [...document.querySelectorAll('button[data-action="' + action + '"]:enabled')].find(item => !item.closest('[hidden]'));
+      (visible ?? document.querySelector('#operation .primary'))?.focus({ preventScroll: true });
     }
   });
+
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !playing || state.executing || event.defaultPrevented) return;
+    if (state.inspect) {
+      state.inspect = null;
+      render();
+      byId(state.panel === 'plan' ? 'plan-title' : 'desk-title')?.focus({ preventScroll: true });
+    } else if (state.panel) {
+      const panel = state.panel;
+      state.panel = null;
+      render();
+      restoreFocus(panel);
+    }
+  });
+
+  function measureHud() {
+    if (!playing) return;
+    const height = document.querySelector('.masthead').offsetHeight;
+    document.documentElement.style.setProperty('--hud-height', height + 'px');
+    document.documentElement.style.setProperty('--hud-bottom', (height + 10) + 'px');
+  }
+
+  new ResizeObserver(measureHud).observe(document.querySelector('.masthead'));
 
   begin();
   render();
