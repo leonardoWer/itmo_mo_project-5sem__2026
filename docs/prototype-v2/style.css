@@ -314,3 +314,20 @@ summary { display: list-item; width: fit-content; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
+
+.milestones,.targets,.tune,.slots { display:flex; flex-wrap:wrap; gap:8px; margin:.75rem 0 }
+.milestones span,.targets span { padding:.28rem .52rem; border:1px solid var(--line); border-radius:6px; font-size:.82rem }
+.milestones .done,.targets .good { background:#143f3c; border-color:#397e70; color:var(--mint) }
+.slot,.tune label { background:var(--cell); padding:.75rem; border-radius:10px; flex:1 1 175px }
+.slot small,.slot label { display:block; margin-top:.4rem }
+.slot select,.tune select { display:block; width:100%; min-height:44px; margin-top:4px; background:var(--bg); color:var(--text); font:inherit; border:1px solid var(--line); border-radius:6px; padding:.3rem }
+.thermal { display:grid; grid-template-columns:repeat(6,auto); gap:1px; margin:.7rem 0; text-align:center; font-size:clamp(11px,1.5vw,16px) }
+.thermal > * { padding:.35rem 0; background:var(--cell) }
+.thermal b { color:var(--amber); background:var(--bg) }
+@media(max-width:600px){
+  .slot { flex-basis:100%; display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:.45rem; font-size:.85rem }
+  .slot small { margin:0; text-align:right }
+  .tune label { flex-basis:110px; font-size:.8rem }
+}
+html[data-view="game"] .version-switch, html[data-view="training"] .version-switch { display:none }
+@media(max-width:720px){ .operation { right:10px } }

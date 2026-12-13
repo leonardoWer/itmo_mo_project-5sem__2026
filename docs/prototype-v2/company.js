@@ -61,7 +61,7 @@ const Company = (() => {
       : { ...company, cash: company.cash - HOT_PRICE, fatigue: HOT_RECOVERY + 1 };
   }
 
-  function makeProblem(company, completed = [], pin = null, inactiveRoutes = []) {
+  function makeProblem(company, completed = [], pin = null, inactiveRoutes = [], disruption = null) {
     const { tariffs, delayedB, heavyRoutes } = contractInfo(company);
     const posts = owns(company, 'post') ? 2 : 1;
     const buses = D.routes(company.night < 3 ? 1 : 2, false)
@@ -72,6 +72,11 @@ const Company = (() => {
       Object.assign(buses[1], { arrival: 1, need: 2 });
     }
     if (delayedB) buses.find(bus => bus.id === 'B').arrival = 2;
+    if (company.night === 7) {
+      // На объезде автобус тратит ещё 1 кВт·ч до возвращения.
+      const delayed = disruption === 'delay';
+      Object.assign(buses.find(bus => bus.id === 'B'), { arrival: delayed ? 2 : 1, need: delayed ? 2 : 1 });
+    }
     for (const route of missions) {
       if (owns(company, 'route' + route.id) && !inactiveRoutes.includes(route.id)) buses.push({ ...route });
     }
@@ -104,7 +109,7 @@ const Company = (() => {
 
   function finish(company, result) {
     const reached = company.reached || (
-      result.closing >= RESERVE && result.outcomes.length === 4 && result.outcomes.every(bus => bus.ready)
+      company.night >= 7 && result.closing >= RESERVE && result.outcomes.length === 4 && result.outcomes.every(bus => bus.ready)
     );
     return { ...company, cash: result.closing, fatigue: Math.max(0, company.fatigue - 1), reached };
   }

@@ -5,33 +5,40 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101b2c">
   <title>Ночная смена V2 — директор депо</title>
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
   <link rel="stylesheet" href="../versions.css?v=1">
   <script src="simplex.js?v=2" defer></script>
   <script src="model.js" defer></script>
-  <script src="company.js?v=2" defer></script>
-  <script src="game.js?v=7" defer></script>
+  <script src="company.js?v=3" defer></script>
+  <script src="dispatch.js" defer></script>
+  <script src="game.js?v=8" defer></script>
   <script src="../versions.js?v=1" data-version="prototype-v2" defer></script>
+  <style>.other .entrance{width:100%;margin-top:.5rem}.other summary{background:#102236c9}.opening-actions a:hover{background:#205356}.opening-actions a:focus-visible{outline:3px solid white}</style>
 </head>
 <body>
   <main id="menu" class="opening" aria-labelledby="menu-title">
     <div class="opening-content">
       <small class="version-mark">Прототип · версия 2</small>
       <h1 id="menu-title">Ночная<br>смена</h1>
-      <p class="opening-intro">Начни с двух автобусов и заработай на депо, которое выпускает четыре рейса за ночь.</p>
+      <p class="opening-intro">Один зарядный пост, два автобуса и ночь до выезда. Сколько ты заработаешь к утру?</p>
       <div class="opening-actions">
-        <button type="button" class="entrance" id="continue-game" data-action="continue" hidden>
+        <a class="entrance" href="city.html" style="text-decoration:none;color:white;font-weight:700;border-radius:12px;border:2px solid var(--mint)">
+          <img src="../prototype/art/depot.webp" alt="" style="object-fit:cover;border-radius:8px">
+          <span><strong>Начать смену</strong><small>Литейное депо · основная игра</small></span><span class="arrow">→</span>
+        </a>
+        <details class="other"><summary>Другие режимы</summary><button type="button" class="entrance" id="continue-game" data-action="continue" hidden>
           <img src="../prototype/art/gate.webp" alt="">
-          <span><strong>Продолжить</strong><small id="continue-label"></small></span><span class="arrow" aria-hidden="true">→</span>
+          <span><strong>Продолжить кампанию</strong><small id="continue-label"></small></span><span class="arrow" aria-hidden="true">→</span>
         </button>
         <button type="button" class="entrance" data-action="start">
           <img src="../prototype/art/bus-mint.webp" alt="">
-          <span><strong>Новая игра</strong><small>Развить своё депо</small></span><span class="arrow" aria-hidden="true">→</span>
+          <span><strong>Испытания директора</strong><small>Отдельная кампания · семь ночей</small></span><span class="arrow" aria-hidden="true">→</span>
         </button>
         <button type="button" class="entrance" data-action="tutorial">
           <img src="../prototype/art/foreman.webp" alt="">
           <span><strong>Обучение</strong><small>Одна пробная смена с Катушкой</small></span><span class="arrow" aria-hidden="true">→</span>
         </button>
+        </details>
       </div>
       <small class="author-credit">Лев Левахин · Андрей Останин</small>
       <button type="button" class="quiet" data-action="control">Контрольный контракт · 3 и 4 кВт</button>
@@ -64,5 +71,15 @@
     </main>
   </div>
   <p id="announcement" class="sr-only" role="status"></p>
+  <script>
+    try {
+      const city=JSON.parse(localStorage.getItem('night-city-v2-1'));
+      if(city?.sites?.length) {
+        document.querySelector('.opening-actions a strong').textContent='Продолжить смену';
+        document.querySelector('.opening-actions a small').textContent=city.cash+' кр. · Автобусов '+city.sites.filter(s=>s.owned).reduce((a,s)=>a+s.count,0);
+        document.querySelector('.opening-intro').textContent='Проверь выезды, собери прибыль и реши, куда вложить деньги.';
+      }
+    } catch {}
+  </script>
 </body>
 </html>

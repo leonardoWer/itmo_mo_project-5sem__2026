@@ -174,7 +174,7 @@ const Depot = (() => {
     let current = evaluate(problem, initial);
     let best = current;
     const history = [];
-    for (let i = 0; i < ATTEMPTS; i++) {
+    for (let i = 0; i < (staff.attempts ?? ATTEMPTS); i++) {
       const moves = neighbors(problem, current.entries);
       if (!moves.length) break;
       const move = moves[Math.floor(rng() * moves.length)];

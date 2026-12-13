@@ -94,7 +94,9 @@ test('двум дополнительным рейсам нужны и два п
   const {p, result} = plan(upgraded);
   assert.equal(C.windowGap(p), null);
   assert.ok(result.outcomes.every(bus => bus.ready));
-  assert.equal(C.finish(upgraded, result).reached, true);
+  assert.equal(C.finish(upgraded, result).reached, false);
+  const city = { ...upgraded, night: 7 };
+  assert.equal(C.finish(city, plan(city).result).reached, true);
   assert.equal(C.finish(c, plan(c).result).reached, false);
 });
 
@@ -127,8 +129,64 @@ test('кампания окупает разумное развитие, а до
     assert.ok(result.outcomes.every(bus => bus.ready));
     c = { ...C.finish(c, result), night: night + 1 };
   }
-  assert.equal(c.reached, true);
+  assert.equal(c.reached, false);
+  assert.equal(C.finish(c, plan(c).result).reached, true);
   assert.equal(c.cash, 7);
   const reckless = { ...C.create(), night: 4, cash: 1, assets: ['busC','routeC','busD','routeD','post'] };
   assert.ok(C.finish(reckless, plan(reckless).result).cash < 0);
+});
+
+const Dispatch = require('../docs/prototype-v2/dispatch.js');
+
+test('настройка отжига меняет траекторию и сохраняет лучший план', () => {
+  const c = { ...C.create(), night: 2 };
+  const p = C.makeProblem(c);
+  const seed = C.contractInfo(c).seed;
+  const cold = Dispatch.tune(p, seed, 8, .6);
+  const warm = Dispatch.tune(p, seed, 8, .8);
+  assert.equal(cold.passed, false);
+  assert.equal(warm.passed, true);
+  assert.equal(warm.run.history[4].current.cost, 19);
+  assert.equal(warm.run.history[4].best.cost, 13);
+  assert.equal(warm.run.best.cost, 8);
+});
+
+test('пульт отклоняет перегрузку и лишние расходы на одних бронях', () => {
+  const c = {...C.create(),night:4,assets:['post']};
+  const {p,run} = plan(c);
+  const entries = [{bus:'A',hour:0,post:0,power:2},{bus:'A',hour:1,post:0,power:1},
+    {bus:'B',hour:1,post:1,power:2}];
+  assert.ok(Dispatch.check(p,entries,run.best).plan);
+  const grid = {...p,limit:4};
+  assert.match(Dispatch.check(grid,entries,run.best).message,/симплекс/);
+  entries[0].power--;
+  entries[1].power++;
+  assert.match(Dispatch.check(p,entries,run.best).message,/подстанции/);
+  assert.equal(Dispatch.check(grid,entries,run.best).plan.cost,7);
+});
+
+test('финал после задержки сохраняет заряд и отсекает случайные комбинации', () => {
+  const c = {...C.create(),night:7,assets:['post','grid','busC','routeC','busD','routeD']};
+  const p = C.makeProblem(c,[[{bus:'A',hour:0,post:0,power:2}]],null,[],'delay');
+  assert.equal(p.buses.find(b=>b.id==='B').need,2);
+  const best = D.search(p,C.contractInfo(c).seed).best;
+  let passed=0, total=0;
+  function enumerate(i,entries) {
+    if (i===4) {
+      total++;
+      const checked=Dispatch.check(p,entries,best);
+      if (checked.plan) {
+        passed++;
+        assert.ok(D.forecast(p,checked.plan).every(b=>b.ready));
+      }
+      return;
+    }
+    const hour=1+Math.floor(i/2),post=i%2;
+    enumerate(i+1,entries);
+    for(const b of p.buses.filter(b=>b.arrival<=hour && hour<b.departure))
+      for(const power of [0,1,2]) enumerate(i+1,[...entries,{bus:b.id,hour,post,power}]);
+  }
+  enumerate(0,[]);
+  assert.equal(total,1600);
+  assert.equal(passed,4);
 });
