@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 from scipy.optimize import linprog
 
+from .reference import reference_cost
 from .src.annealing import Settings, all_schedules, anneal
 from .src.dispatch import CRITERIA, evaluate, linear_problem
 from .src.model import load_depot
@@ -51,17 +52,20 @@ def run_case(name, data):
             feasible += 1
             value = evaluation.plan.objective(criterion)
             exact = value if exact is None else min(exact, value)
+        reference = reference_cost(data, criterion)
+        if reference is None or exact is None or not isclose(reference, exact, abs_tol=1e-7):
+            raise RuntimeError(f"{name}/{criterion}: MILP {reference}, перебор {exact}")
         print(f"{name} {criterion}: расписаний {total}, допустимых {feasible}, точный результат {exact}")
         for seed in SEEDS:
             result = anneal(depot, criterion, Settings(seed=seed))
             plan = result.evaluation.plan
             if plan is None:
-                print(f"  seed={seed}: допустимый план не найден")
-                continue
-            if exact is None:
-                raise RuntimeError("Отжиг нашёл план вне пространства полного перебора")
+                raise RuntimeError(f"{name}/{criterion}, seed={seed}: допустимый план не найден")
+
             reservations = [",".join(depot.buses[i].name for i in sorted(row)) or "-" for row in result.schedule]
-            gap = max(0, plan.objective(criterion) - exact)
+            gap = plan.objective(criterion) - exact
+            if abs(gap) > 1e-7:
+                raise RuntimeError(f"{name}/{criterion}, seed={seed}: отклонение от эталона {gap}")
             print(f"  seed={seed}: среднее {plan.expected:.2f}, максимум {plan.worst:.2f}, "
                   f"разрыв {gap:.2f}, сценарии {plan.costs}, резерв {'/'.join(reservations)}")
 
@@ -73,7 +77,7 @@ def main():
     reduced_limit["station_limits"][2] = 14
     longer_delay = deepcopy(baseline)
     longer_delay["scenarios"][2]["arrivals"]["B"] = 4
-    for district in ("liteyny", "port"):
+    for district in ("liteyny", "port", "tariff_risk"):
         run_case(district, json.loads((DATA / f"{district}.json").read_text(encoding="utf-8")))
     for name, data in (
         ("manual", manual), ("baseline", baseline), ("reduced_limit", reduced_limit), ("longer_delay", longer_delay)
