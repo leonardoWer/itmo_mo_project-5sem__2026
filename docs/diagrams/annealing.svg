@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="940" viewBox="0 0 1000 940" role="img" aria-labelledby="title">
+  <title id="title">Схема имитации отжига</title>
+  <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#263544"/></marker></defs>
+  <style>text { font: 17px Arial, sans-serif; fill: #152537; text-anchor: middle; dominant-baseline: middle } .title { font-size: 24px; font-weight: bold } .label { font-size: 15px; paint-order: stroke; stroke: white; stroke-width: 6px; stroke-linejoin: round } .arrow { stroke: #263544; stroke-width: 1.8; fill: none; marker-end: url(#arrow) } .node { fill: #f0f6fc; stroke: #263544; stroke-width: 1.8 } .decision { fill: #fff5dc } .terminal { fill: #e4f6ed }</style>
+  <rect width="100%" height="100%" fill="white"/>
+  <text class="title" x="500" y="34">Схема имитации отжига</text>
+  <path class="arrow" d="M385 113 L385 141"/>
+  <path class="arrow" d="M385 201 L385 228"/>
+  <path class="arrow" d="M385 286 L385 313"/>
+  <path class="arrow" d="M561 361 L633 361"/>
+  <text class="label" x="597" y="347">Нет</text>
+  <path class="arrow" d="M786 392 L786 427"/>
+  <path class="arrow" d="M385 409 L385 449"/>
+  <text class="label" x="407" y="430">Да</text>
+  <path class="arrow" d="M385 507 L385 539"/>
+  <path class="arrow" d="M385 597 L385 623"/>
+  <path class="arrow" d="M561 670 L640 670"/>
+  <text class="label" x="600" y="654">Да</text>
+  <path class="arrow" d="M385 717 L385 755"/>
+  <text class="label" x="407" y="735">Нет</text>
+  <path class="arrow" d="M785 698 L785 784 L567 784"/>
+  <path class="arrow" d="M385 813 L385 848"/>
+  <path class="arrow" d="M203 877 L82 877 L82 361 L209 361"/>
+  <rect class="node terminal" x="298" y="67" width="175" height="46" rx="23"/>
+  <text x="385" y="90">Начало</text>
+  <polygon class="node" points="217,141 577,141 553,201 193,201"/>
+  <text x="385" y="161">Данные депо, критерий, seed</text>
+  <text x="385" y="181">и параметры охлаждения</text>
+  <rect class="node process" x="203" y="228" width="365" height="58" rx="0"/>
+  <text x="385" y="247">Построить начальный план,</text>
+  <text x="385" y="267">сохранить текущий и лучший варианты</text>
+  <polygon class="node decision" points="385,313 561,361 385,409 209,361"/>
+  <text x="385" y="351">Температура и бюджет</text>
+  <text x="385" y="371">позволяют продолжать?</text>
+  <polygon class="node" points="645,330 951,330 927,392 621,392"/>
+  <text x="786" y="351">Вернуть лучший план</text>
+  <text x="786" y="371">и статистику поиска</text>
+  <rect class="node terminal" x="699" y="427" width="175" height="46" rx="23"/>
+  <text x="786" y="450">Конец</text>
+  <rect class="node process" x="203" y="449" width="365" height="58" rx="0"/>
+  <text x="385" y="468">Изменить один резерв</text>
+  <text x="385" y="488">с учётом числа постов</text>
+  <rect class="node subprocess" x="203" y="539" width="365" height="58" rx="0"/>
+  <path d="M217 539 V597" stroke="#263544" stroke-width="1.8"/>
+  <path d="M553 539 V597" stroke="#263544" stroke-width="1.8"/>
+  <text x="385" y="558">Оценить кандидата симплексом</text>
+  <text x="385" y="578">или взять оценку из кэша</text>
+  <polygon class="node decision" points="385,623 561,670 385,717 209,670"/>
+  <text x="385" y="660">Δ ≤ 0 или</text>
+  <text x="385" y="680">u &lt; exp(−Δ / θ)?</text>
+  <rect class="node process" x="640" y="642" width="290" height="56" rx="0"/>
+  <text x="785" y="670">Принять кандидата</text>
+  <rect class="node process" x="203" y="755" width="365" height="58" rx="0"/>
+  <text x="385" y="774">Обновить лучший вариант,</text>
+  <text x="385" y="794">если его оценка уменьшилась</text>
+  <rect class="node process" x="203" y="848" width="365" height="58" rx="0"/>
+  <text x="385" y="877">Охладить и увеличить счётчик</text>
+</svg>

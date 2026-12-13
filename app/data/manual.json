@@ -1,0 +1,32 @@
+{
+  "slot_hours": 1,
+  "posts": 1,
+  "tariffs": [
+    2,
+    4
+  ],
+  "station_limits": [
+    20,
+    20
+  ],
+  "buses": [
+    {
+      "id": "A",
+      "departure": 3,
+      "max_power": 20,
+      "initial_energy": 10,
+      "target_energy": 35,
+      "capacity": 50,
+      "efficiency": 1
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "on_time",
+      "probability": 1,
+      "arrivals": {
+        "A": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="921" viewBox="0 0 1000 921" role="img" aria-labelledby="title">
+  <title id="title">Общая схема оптимизации зарядки</title>
+  <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#263544"/></marker></defs>
+  <style>text { font: 17px Arial, sans-serif; fill: #152537; text-anchor: middle; dominant-baseline: middle } .title { font-size: 24px; font-weight: bold } .label { font-size: 15px; paint-order: stroke; stroke: white; stroke-width: 6px; stroke-linejoin: round } .arrow { stroke: #263544; stroke-width: 1.8; fill: none; marker-end: url(#arrow) } .node { fill: #f0f6fc; stroke: #263544; stroke-width: 1.8 } .decision { fill: #fff5dc } .terminal { fill: #e4f6ed }</style>
+  <rect width="100%" height="100%" fill="white"/>
+  <text class="title" x="500" y="34">Общая схема оптимизации зарядки</text>
+  <path class="arrow" d="M380 115 L380 138"/>
+  <path class="arrow" d="M380 202 L380 226"/>
+  <path class="arrow" d="M380 282 L380 309"/>
+  <path class="arrow" d="M535 355 L655 355"/>
+  <text class="label" x="590" y="341">Нет</text>
+  <path class="arrow" d="M380 401 L380 437"/>
+  <text class="label" x="400" y="420">Да</text>
+  <path class="arrow" d="M380 499 L380 529"/>
+  <path class="arrow" d="M535 575 L655 575"/>
+  <text class="label" x="590" y="561">Нет</text>
+  <path class="arrow" d="M380 621 L380 657"/>
+  <text class="label" x="400" y="640">Да</text>
+  <path class="arrow" d="M380 713 L380 746"/>
+  <path class="arrow" d="M380 806 L380 843"/>
+  <path class="arrow" d="M930 355 L960 355 L960 866 L468 866"/>
+  <path class="arrow" d="M930 575 L960 575"/>
+  <rect class="node terminal" x="292" y="69" width="176" height="46" rx="23"/>
+  <text x="380" y="92">Начало</text>
+  <polygon class="node" points="208,138 576,138 552,202 184,202"/>
+  <text x="380" y="160">Входной JSON, критерий</text>
+  <text x="380" y="180">и параметры поиска</text>
+  <rect class="node process" x="215" y="226" width="330" height="56" rx="0"/>
+  <text x="380" y="254">Валидация и проверка одного автобуса</text>
+  <polygon class="node decision" points="380,309 535,355 380,401 225,355"/>
+  <text x="380" y="345">Проверки</text>
+  <text x="380" y="365">пройдены?</text>
+  <polygon class="node" points="667,326 943,326 919,384 643,384"/>
+  <text x="793" y="345">Диагностика входных данных</text>
+  <text x="793" y="365">или недостижимого заряда</text>
+  <rect class="node subprocess" x="215" y="437" width="330" height="62" rx="0"/>
+  <path d="M229 437 V499" stroke="#263544" stroke-width="1.8"/>
+  <path d="M531 437 V499" stroke="#263544" stroke-width="1.8"/>
+  <text x="380" y="468">Отжиг по расписаниям</text>
+  <polygon class="node decision" points="380,529 535,575 380,621 225,575"/>
+  <text x="380" y="565">Найден</text>
+  <text x="380" y="585">допустимый план?</text>
+  <polygon class="node" points="667,546 943,546 919,604 643,604"/>
+  <text x="793" y="575">Статус поиска и дефицит</text>
+  <rect class="node process" x="215" y="657" width="330" height="56" rx="0"/>
+  <text x="380" y="685">Проверка ограничений O1–O7</text>
+  <polygon class="node" points="244,746 540,746 516,806 220,806"/>
+  <text x="380" y="766">Резервы, мощности, заряд</text>
+  <text x="380" y="786">и стоимости по сценариям</text>
+  <rect class="node terminal" x="292" y="843" width="176" height="46" rx="23"/>
+  <text x="380" y="866">Конец</text>
+</svg>
