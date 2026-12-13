@@ -153,3 +153,55 @@ button.chosen {color:var(--mint);background:#134744;border-color:var(--mint);box
 .trip i {position:absolute;width:60px;height:48px;bottom:0;background:url(art/fleet.jpg) 0 top/300% auto;border-radius:10px;transition:left 1s linear}
 .trip+.arrival-bar {margin-top:5px}
 @media(prefers-reduced-motion:reduce){.trip i,.arrival-bar i{transition:none}}
+
+.pace,.actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pace button,.actions button {padding:8px 12px;min-height:40px}
+.order,.ledger,.receipt {border:1px solid #36536b;border-radius:16px;background:#102338;padding:clamp(12px,2vw,24px);margin:16px 0}
+.order h3,.ledger h2 {margin:.45rem 0}
+.order p,.ledger p {line-height:1.48}
+.order small,.order details {display:block;margin:.7rem 0}
+.equipment .order button {width:100%;margin:.3rem 0}
+.order summary {cursor:pointer;color:var(--mint)}
+.equipment .hours {grid-template-columns:1fr}
+.receipt {border-left:4px solid var(--mint);color:var(--mint)}
+.actions {margin:10px 0}
+.ledger {max-width:1280px;margin:16px auto}
+#prediction {border-top:1px solid #36536b;margin-top:12px}
+#balance p {margin:.5rem 0}
+@media(max-width:1050px){
+  #hud {flex-wrap:wrap;gap:6px 12px}
+  .goal {flex-basis:100%;order:6;padding:0;border:0}
+  .pace {margin-left:auto}
+}
+@media(max-width:580px){
+  #hud .score {display:none}
+  #hud {gap:4px 8px;padding:7px 3vw}
+  #hud .pace button,#hud button {padding:6px;min-height:36px}
+  #hud .wallet {gap:0 4px}
+  .goal small {display:none!important}
+  .order .hours {font-size:.77rem}
+}
+
+.experiment {border-left:3px solid var(--mint);padding:10px 14px;background:#102e3d;border-radius:6px}
+
+.advice {border-left:2px solid var(--mint);padding-left:12px;color:#c3e8eb}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes payout {from {color:#81ffce} to {color:#ffe09c}}
+  .wallet.paid strong {animation:payout 1.2s ease-out}
+}
+
+#trial {box-sizing:border-box;width:min(620px,94vw);max-height:90dvh;overflow:auto;background:#102338;color:#ecf6ff;border:1px solid #47728a;border-radius:20px;padding:clamp(16px,3vw,30px);line-height:1.45}
+#trial::backdrop {background:#020a17cf}
+#trial h2 {margin:.3rem 0 1rem}
+#trial>small {color:var(--mint);letter-spacing:.13em;font-weight:800}
+#trial button {margin:4px 6px 4px 0;min-height:44px}
+#trial button:not([data-trial=close]) {color:#052631;background:#66e8cb}
+#trial label,#trial select {display:block;width:100%;margin:.5rem 0}
+#trial select {background:#0b192c;color:white;border:1px solid #53718b;border-radius:8px;padding:10px}
+#trial .good {color:#65f3cd}
+#trial .warn {color:#ffce85}
+#trial .hours p {margin:.45rem 0;font-size:.92em}
+.trace {padding:12px;background:#081729;border-radius:12px;margin:12px 0}
+.trace svg,.trace small {width:100%;display:block}
+.trace small {line-height:1.5}
+.mission {max-width:1280px;margin:10px auto}

@@ -76,6 +76,6 @@ test('город проходит с начальной кассы, III уров
     assert.ok(D.forecast(p,s).every(b=>b.ready));
     assert.equal(s.entries.reduce((a,e)=>a+e.power*p.tariffs[e.hour],0),N.solve(s).goal);
   }
-  assert.ok(N.won(c));
+  assert.ok(N.qualified(c));
   assert.equal(N.tick(c,time+N.period*100).earned,5900);
 });
