@@ -73,6 +73,8 @@ def main():
     reduced_limit["station_limits"][2] = 14
     longer_delay = deepcopy(baseline)
     longer_delay["scenarios"][2]["arrivals"]["B"] = 4
+    for district in ("liteyny", "port"):
+        run_case(district, json.loads((DATA / f"{district}.json").read_text(encoding="utf-8")))
     for name, data in (
         ("manual", manual), ("baseline", baseline), ("reduced_limit", reduced_limit), ("longer_delay", longer_delay)
     ):

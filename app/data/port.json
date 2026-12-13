@@ -1,0 +1,64 @@
+{
+  "slot_hours": 1,
+  "posts": 2,
+  "tariffs": [
+    2,
+    6,
+    1
+  ],
+  "station_limits": [
+    4,
+    4,
+    4
+  ],
+  "buses": [
+    {
+      "id": "A",
+      "departure": 4,
+      "max_power": 2,
+      "initial_energy": 0,
+      "target_energy": 3,
+      "capacity": 3,
+      "efficiency": 1
+    },
+    {
+      "id": "B",
+      "departure": 4,
+      "max_power": 2,
+      "initial_energy": 0,
+      "target_energy": 1,
+      "capacity": 3,
+      "efficiency": 1
+    },
+    {
+      "id": "C",
+      "departure": 4,
+      "max_power": 2,
+      "initial_energy": 0,
+      "target_energy": 2,
+      "capacity": 3,
+      "efficiency": 1
+    },
+    {
+      "id": "D",
+      "departure": 4,
+      "max_power": 2,
+      "initial_energy": 0,
+      "target_energy": 2,
+      "capacity": 3,
+      "efficiency": 1
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "port",
+      "probability": 1,
+      "arrivals": {
+        "A": 1,
+        "B": 2,
+        "C": 3,
+        "D": 3
+      }
+    }
+  ]
+}
