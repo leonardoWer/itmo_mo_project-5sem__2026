@@ -80,6 +80,25 @@ class OptimizationTests(unittest.TestCase):
             optimum = min(plan.objective(criterion) for plan in plans if plan is not None)
             self.assertAlmostEqual(first.evaluation.plan.objective(criterion), optimum)
 
+    def test_tariff_information(self):
+        data = fixture("tariff_risk")
+        schedule = (frozenset({0}), frozenset({0}))
+        depot = load_depot(data)
+        for criterion, first, objective in (("worst", 20, 100), ("expected", 5, 63)):
+            plan = evaluate(depot, schedule, criterion).plan
+            self.assertAlmostEqual(plan.objective(criterion), objective)
+            for powers in plan.powers:
+                self.assertAlmostEqual(powers[0][0], first)
+
+        # Разные объявленные цены позволяют отличить сценарии уже в начале смены.
+        data["scenarios"][1]["tariffs"][0] = 4
+        plan = evaluate(load_depot(data), schedule, "expected").plan
+        self.assertAlmostEqual(plan.powers[0][0][0], 5)
+        self.assertAlmostEqual(plan.powers[1][0][0], 20)
+        data["scenarios"][1]["tariffs"] = [4]
+        with self.assertRaises(ValueError):
+            load_depot(data)
+
     def test_simplex_phase_one_and_zero_variables(self):
         self.assertIsNone(minimize([1], [[1], [-1]], [1, -2]))
         np.testing.assert_allclose(minimize([2], [[-1], [-1]], [-2, -2]).values, [2])

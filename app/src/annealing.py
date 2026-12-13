@@ -112,11 +112,13 @@ def anneal(depot, criterion, settings=Settings()):
             cache[reservation] = evaluate(depot, reservation, criterion)
         return cache[reservation]
 
+    penalty = max(1, max(max(s.tariffs) for s in depot.scenarios))
+    bound = depot.cost_bound
+
     def score(evaluation):
         if evaluation.plan is not None:
             return evaluation.plan.objective(criterion)
-        penalty = max(1, max(depot.tariffs))
-        return depot.cost_bound + penalty * (1 + evaluation.shortfall)
+        return bound + penalty * (1 + evaluation.shortfall)
 
     current = best = assessed(schedule)
     best_schedule = schedule

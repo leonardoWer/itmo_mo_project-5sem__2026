@@ -23,6 +23,7 @@ class Scenario:
     name: str
     probability: float
     arrivals: tuple[int, ...]
+    tariffs: tuple[float, ...]
 
 
 @dataclass(frozen=True)
@@ -40,11 +41,15 @@ class Depot:
 
     @property
     def cost_bound(self):
-        return fsum(c * limit * self.hours for c, limit in zip(self.tariffs, self.limits))
+        return max(
+            fsum(c * limit * self.hours for c, limit in zip(s.tariffs, self.limits))
+            for s in self.scenarios
+        )
 
     def history(self, scenario, slot):
         # Для не вернувшихся автобусов известно лишь их отсутствие.
-        return tuple(arrival if arrival <= slot else None for arrival in scenario.arrivals)
+        observed = tuple(arrival if arrival <= slot else None for arrival in scenario.arrivals)
+        return observed, scenario.tariffs[:slot + 1]
 
     def eligible(self, bus_index, slot):
         bus = self.buses[bus_index]
@@ -116,10 +121,15 @@ def load_depot(data):
         probability = number(row["probability"], f"{name}.probability")
         if not 0 < probability <= 1:
             raise ValueError(f"{name}.probability: вероятность должна быть в (0, 1]")
+        rates = tariffs
+        if "tariffs" in row:
+            rates = tuple(number(v, f"{name}.tariffs") for v in array(row["tariffs"], f"{name}.tariffs", slots))
+            if not isfinite(fsum(c * limit * hours for c, limit in zip(rates, limits))):
+                raise ValueError(f"{name}: стоимость должна быть конечной")
         scenarios.append(Scenario(name, probability, tuple(
             integer(arrivals[bus.name], f"{name}.{bus.name}.arrival", 1, slots + 1) - 1
             for bus in buses
-        )))
+        ), rates))
     if not isclose(fsum(s.probability for s in scenarios), 1, rel_tol=0, abs_tol=1e-9):
         raise ValueError("Сумма вероятностей сценариев должна быть равна 1")
     return Depot(hours, posts, tariffs, limits, tuple(buses), tuple(scenarios))

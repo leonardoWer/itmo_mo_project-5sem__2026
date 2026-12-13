@@ -70,7 +70,7 @@ def linear_problem(depot, schedule, criterion, relaxed=False):
         for slot, group in enumerate(scenario_indices):
             for bus, column in group.items():
                 energy[bus][column] = depot.hours * depot.buses[bus].efficiency
-                cost[column] = depot.hours * depot.tariffs[slot]
+                cost[column] = depot.hours * scenario.tariffs[slot]
         for bus, terms in zip(depot.buses, energy, strict=True):
             # Заряд растёт монотонно, а после выезда мощность равна нулю.
             # Поэтому верхнюю границу достаточно проверить на выезде.
@@ -116,8 +116,8 @@ def evaluate(depot, schedule, criterion):
     if errors := plan_errors(depot, schedule, powers):
         raise RuntimeError("Симплекс вернул недопустимый план: " + "; ".join(errors))
     costs = tuple(
-        fsum(depot.hours * tariff * fsum(row) for tariff, row in zip(depot.tariffs, scenario))
-        for scenario in powers
+        fsum(depot.hours * tariff * fsum(row) for tariff, row in zip(scenario.tariffs, rows))
+        for scenario, rows in zip(depot.scenarios, powers, strict=True)
     )
     expected = fsum(s.probability * cost for s, cost in zip(depot.scenarios, costs, strict=True))
     return Evaluation(Plan(powers, costs, expected, max(costs)))

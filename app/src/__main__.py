@@ -5,6 +5,7 @@ from dataclasses import asdict
 import json
 import logging
 from pathlib import Path
+from time import perf_counter
 
 from .annealing import Settings, anneal
 from .dispatch import CRITERIA
@@ -48,6 +49,7 @@ def as_json(depot, criterion, result):
         scenarios.append({
             "scenario": scenario.name,
             "probability": scenario.probability,
+            "tariffs": scenario.tariffs,
             "cost_rub": cost,
             "power_kw": powers,
             "energy_kwh": energy,
@@ -66,12 +68,19 @@ def main():
     parser.add_argument("--temperature", type=float)
     parser.add_argument("--cooling", type=float, default=0.995)
     parser.add_argument("--minimum-temperature", type=float, default=0.01)
+    parser.add_argument("--output", type=Path, help="Сохранить результат в новый JSON-файл")
     parser.add_argument("--log", type=Path, help="Дополнительный файл журнала")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     log = logging.getLogger("depot")
     try:
+        if args.output and args.output.exists():
+            raise ValueError("Файл результата уже существует, выберите новое имя")
         if args.log:
+            if args.log.resolve() == args.input.resolve() or (
+                args.output and args.log.resolve() == args.output.resolve()
+            ):
+                raise ValueError("Для журнала нужен отдельный файл")
             handler = logging.FileHandler(args.log, encoding="utf-8")
             handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
             log.addHandler(handler)
@@ -85,11 +94,27 @@ def main():
         results = []
         criteria = CRITERIA if args.criterion == "both" else (args.criterion,)
         for criterion in criteria:
+            started = perf_counter()
             result = as_json(depot, criterion, anneal(depot, criterion, settings))
+            log.info("%s: время %.6f с", criterion, perf_counter() - started)
+            if result["status"] == "feasible":
+                log.info("O1-O7 выполнены. Брони %s, порядок автобусов %s",
+                         result["reservations"], result["bus_order"])
+                for scenario in result["scenarios"]:
+                    log.info("%s: кВт %s, кВт·ч %s, стоимость %.6f руб.",
+                             scenario["scenario"], scenario["power_kw"],
+                             scenario["energy_kwh"], scenario["cost_rub"])
+            else:
+                log.info("План не найден, дефицит %.6f кВт·ч", result["shortfall_kwh"])
             results.append(result)
             log.info("%s: %s, стоимость %s, поиск %s", criterion, result["status"],
                      result.get("objective_rub"), result["search"])
-        print(json.dumps({"settings": asdict(settings), "results": results}, ensure_ascii=False, indent=2))
+        payload = json.dumps({"settings": asdict(settings), "results": results},
+                             ensure_ascii=False, indent=2, allow_nan=False)
+        if args.output:
+            with args.output.open("x", encoding="utf-8") as output:
+                output.write(payload + "\n")
+        print(payload)
         return 3 if any(result["status"] == "not_found" for result in results) else 0
     except (OSError, KeyError, TypeError, ValueError, OverflowError) as error:
         log.error("Ошибка входных данных или файла: %s", error)
