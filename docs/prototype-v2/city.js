@@ -465,7 +465,28 @@
     render();
     window.scrollTo(0,0);
   }
+  // В показе завершаем ровно одну смену и оставляем итог до перезапуска слайда
+  function demoTrip(site) {
+    const panel=$('console');
+    const problem=N.problem(site);
+    const cost=site.entries.reduce((sum,e)=>sum+e.power*problem.tariffs[e.hour],0);
+    const plan=schedule(site.entries,problem);
+    panel.innerHTML='<small>ПЕРВАЯ СМЕНА</small><h2>Автобусы выходят на линию</h2>'+
+      '<div class="trip"><span>Депо</span><i></i><span>Линия</span></div>'+plan;
+    const bus=panel.querySelector('.trip i');
+    const duration=2000;
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      bus.animate([{left:'12%'},{left:'81%'}],{duration,fill:'forwards'});
+    }
+    setTimeout(()=>{
+      const {earned}=N.tick(city,site.next);
+      panel.innerHTML='<small>ОТЧЁТ ЗА СМЕНУ · 06:00</small><h2 class="good">Оба автобуса на линии</h2>'+
+        plan+'<p>Выручка · '+cash(result.pay)+'</p><p>Зарядка · '+cash(cost)+'</p>'+
+        '<h2 class="good">Прибыль +'+cash(earned)+'</h2>';
+    },duration);
+  }
   function settle() {
+    if (demo) return;
     if(trial.open) return;
     const oldTask=pending();
     const {earned,changes}=N.tick(city,Date.now());
@@ -582,6 +603,7 @@
       const message=N.commission(candidate,powers,Date.now());
       if (message) return notify(message);
       Object.assign(s,candidate);
+      if (demo) return demoTrip(s);
       if(expanded()) city.expanded=true;
       save();
       visit(selected);
