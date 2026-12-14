@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ночная смена · Методы оптимизации</title>
-<link rel="stylesheet" href="slides.css?v=3">
+<link rel="stylesheet" href="slides.css?v=4">
 <main>
 <section class="cover">
 <small>ИТМО &nbsp; / &nbsp; Методы оптимизации &nbsp; / &nbsp; № 4</small>
@@ -12,7 +12,7 @@
 <div>Лев Левахин &nbsp; · &nbsp; Андрей Останин</div>
 </section>
 <section hidden class="overview">
-<small>Остановка &nbsp; / &nbsp; Знакомство с депо</small>
+
 <h2>Вы управляете ночной сменой</h2>
 <p>Зарядите парк к утру и вложите прибыль от рейсов в развитие сети</p>
 <div class="steps">
@@ -23,7 +23,7 @@
 <aside>Я Ася, энергетик депо <em>Начнём с двух машин, а к финалу выпустим на линию сразу 12</em></aside>
 </section>
 <section hidden>
-<small>Остановка &nbsp; / &nbsp; Планирование</small>
+
 <h2>Как два метода делят работу?</h2>
 <p>Один пост обслуживает одну машину за раз · Мощность всей сети ограничена</p>
 <div class="flow">
@@ -38,12 +38,12 @@
 <aside>Иногда отжиг принимает более дорогой план <em>Так он может найти выход из локального минимума</em></aside>
 </section>
 <section hidden class="play">
-<header><small>Остановка &nbsp; / &nbsp; Первая смена</small><b>Кому отдадим дешёвый час?</b><button id="restart">Сначала ↻</button></header>
-<iframe title="Первая смена без сохранения" src="../prototype-v2/city.html?demo=2"></iframe>
+<header><b>Кому отдадим дешёвый час?</b><button id="restart">Сначала ↻</button></header>
+<iframe title="Первая смена без сохранения" src="../prototype-v2/city.html?demo=3"></iframe>
 </section>
 <section hidden class="economy">
-<small>Остановка &nbsp; / &nbsp; Результаты расчёта в Python</small>
-<h2>Какой план выбрать при задержках?</h2>
+
+<h2>Почему мы доверяем алгоритмам?</h2>
 <p>Один пост · 4 часа · тарифы 1, 1, 5 и 7 ₽/кВт·ч · три сценария возврата</p>
 <div class="chart">
 <div>Брони по часам</div><b>Средний счёт</b><b>Худший счёт</b>
@@ -52,26 +52,25 @@
 <div><b>Минимум среднего</b><code>A &nbsp; B &nbsp; A &nbsp; B</code></div>
 <div class="bar" style="--w:40.75%">81 ₽</div><div class="bar costly" style="--w:100%">198,75 ₽</div>
 </div>
-<div class="result">Минимакс &nbsp; · &nbsp; A берёт 18,75 кВт·ч × 1 ₽ &nbsp; + &nbsp; B берёт 15 кВт·ч × 5 ₽ &nbsp; = &nbsp; <strong>93,75 ₽</strong></div>
-<aside>Второй план в среднем дешевле на 12,75 ₽, но при двух опозданиях дороже на 105 ₽<em>Проверили заряд и лимиты · Перебор 54 расписаний с HiGHS подтвердил оба минимума</em></aside>
+<div class="result">Минимакс &nbsp; · &nbsp; 18,75 × 1 + 15 × 5 = <strong>93,75 ₽</strong> &nbsp; во всех трёх сценариях</div>
+<div class="proof"><div><b>54 расписания</b>Проверили все варианты броней</div><div><b>Оба минимума совпали</b>Сверили с HiGHS, проверили заряд и лимиты</div></div>
 </section>
 <section hidden class="finish">
-<small>Конечная &nbsp; / &nbsp; Трудности и решения</small>
-<h2>С чем мы столкнулись?</h2>
+<h2>Топ проблем</h2>
 <div class="closing">
 <div>
-<b>Слишком много вариантов очереди</b>
-<p>Отжиг ищет хорошие брони, а на малом примере мы проверяем результат полным перебором</p>
-<b>Будущие задержки неизвестны</b>
-<p>Пока события в двух сценариях совпадают, выбираем одинаковые мощности</p>
-<b>Поиск может застрять</b>
-<p>Разрешаем временное ухудшение и отдельно храним лучший допустимый план</p>
+<b>01 &nbsp; Придумать сеттинг и игровой процесс</b>
+<p>Выбрали ночную смену в депо, где экономия на зарядке позволяет расширять парк</p>
+<b>02 &nbsp; Связать два алгоритма</b>
+<p>Отжиг передаёт брони, симплекс возвращает стоимость плана или штраф за недозаряд</p>
+<b>03 &nbsp; Реализовать расчёт при задержках</b>
+<p>Пока диспетчер не знает, кто опоздает, мощности в одинаковых ситуациях должны совпадать</p>
 </div>
 <a href="https://github.com/leonardoWer/itmo_mo_project-5sem__2026" target="_blank" rel="noopener"><img src="repo.png" alt="QR-код репозитория на GitHub">Открыть репозиторий ↗</a>
 </div>
-<div class="farewell"><img src="../prototype/art/bus-mint.webp" alt="">Спасибо за внимание!</div>
+<div class="farewell">Спасибо за внимание!</div>
 </section>
 <footer><a href="../prototype-v2/index.html">‹ В игру</a><nav aria-label="Маршрут презентации"></nav><button id="full">На весь экран</button><button id="prev" aria-label="Назад">←</button><output></output><button id="next" aria-label="Вперёд">→</button></footer>
 </main>
-<script src="slides.js?v=3"></script>
+<script src="slides.js?v=4"></script>
 </html>

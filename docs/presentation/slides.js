@@ -5,7 +5,7 @@ let index = 0;
 const tabs = slides.map((slide, i) => {
   const button = document.createElement('button');
   button.textContent = i + 1;
-  button.title = slide.querySelector('small').textContent;
+  button.title = slide.querySelector('h1,h2,header b').textContent;
   button.onclick = () => show(i);
   document.querySelector('nav').append(button);
   return button;
