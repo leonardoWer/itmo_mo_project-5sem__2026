@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ночная смена · Методы оптимизации</title>
-<link rel="stylesheet" href="slides.css?v=2">
+<link rel="stylesheet" href="slides.css?v=3">
 <main>
 <section class="cover">
 <small>ИТМО &nbsp; / &nbsp; Методы оптимизации &nbsp; / &nbsp; № 4</small>
@@ -39,42 +39,39 @@
 </section>
 <section hidden class="play">
 <header><small>Остановка &nbsp; / &nbsp; Первая смена</small><b>Кому отдадим дешёвый час?</b><button id="restart">Сначала ↻</button></header>
-<iframe title="Первая смена без сохранения" src="../prototype-v2/city.html?demo"></iframe>
+<iframe title="Первая смена без сохранения" src="../prototype-v2/city.html?demo=2"></iframe>
 </section>
-<section hidden>
-<small>Остановка &nbsp; / &nbsp; Расчёт с задержками</small>
-<h2>Как задержки меняют счёт?</h2>
-<p>Два автобуса, один пост, четыре часа и три сценария возврата</p>
+<section hidden class="economy">
+<small>Остановка &nbsp; / &nbsp; Результаты расчёта в Python</small>
+<h2>Какой план выбрать при задержках?</h2>
+<p>Один пост · 4 часа · тарифы 1, 1, 5 и 7 ₽/кВт·ч · три сценария возврата</p>
 <div class="chart">
-<div></div><b>Средний счёт</b><b>Худший счёт</b>
-<div><b>Минимакс</b>Ограничиваем риск</div>
+<div>Брони по часам</div><b>Средний счёт</b><b>Худший счёт</b>
+<div><b>Минимакс</b><code>— &nbsp; A &nbsp; B &nbsp; —</code></div>
 <div class="bar" style="--w:47.17%">93,75 ₽</div><div class="bar" style="--w:47.17%">93,75 ₽</div>
-<div><b>Минимум среднего</b>Снижаем средний счёт</div>
+<div><b>Минимум среднего</b><code>A &nbsp; B &nbsp; A &nbsp; B</code></div>
 <div class="bar" style="--w:40.75%">81 ₽</div><div class="bar costly" style="--w:100%">198,75 ₽</div>
 </div>
-<aside>Второй план экономит в среднем 12,75 ₽ за смену <em>Но если опоздают оба автобуса, он обойдётся на 105 ₽ дороже первого</em></aside>
+<div class="result">Минимакс &nbsp; · &nbsp; A берёт 18,75 кВт·ч × 1 ₽ &nbsp; + &nbsp; B берёт 15 кВт·ч × 5 ₽ &nbsp; = &nbsp; <strong>93,75 ₽</strong></div>
+<aside>Второй план в среднем дешевле на 12,75 ₽, но при двух опозданиях дороже на 105 ₽<em>Проверили заряд и лимиты · Перебор 54 расписаний с HiGHS подтвердил оба минимума</em></aside>
 </section>
-<section hidden>
-<small>Остановка &nbsp; / &nbsp; Проверка решения</small>
-<h2>Почему мы доверяем расчёту?</h2>
-<p>Главная трудность — выбрать мощность, пока мы ещё не знаем, кто опоздает</p>
-<div class="timeline">
-<figure>1-й час · 1 ₽/кВт·ч<b>Свободно</b></figure>
-<figure>2-й час · 1 ₽/кВт·ч<img src="../prototype/art/bus-amber.webp" alt="Автобус A"><b>A · 18,75 × 1 ₽</b></figure>
-<figure>3-й час · 5 ₽/кВт·ч<img src="../prototype/art/bus-mint.webp" alt="Автобус B"><b>B · 15 × 5 ₽</b></figure>
-<figure>4-й час · 7 ₽/кВт·ч<b>Свободно</b></figure>
+<section hidden class="finish">
+<small>Конечная &nbsp; / &nbsp; Трудности и решения</small>
+<h2>С чем мы столкнулись?</h2>
+<div class="closing">
+<div>
+<b>Слишком много вариантов очереди</b>
+<p>Отжиг ищет хорошие брони, а на малом примере мы проверяем результат полным перебором</p>
+<b>Будущие задержки неизвестны</b>
+<p>Пока события в двух сценариях совпадают, выбираем одинаковые мощности</p>
+<b>Поиск может застрять</b>
+<p>Разрешаем временное ухудшение и отдельно храним лучший допустимый план</p>
 </div>
-<div class="result">Минимакс &nbsp; · &nbsp; 18,75 + 75 = <strong>93,75 ₽</strong> &nbsp; во всех трёх сценариях</div>
-<aside>Проверили заряд и лимиты, перебрали 54 расписания, сверили оба минимума с HiGHS <em>Для большого парка отжиг даёт лучший найденный план без гарантии оптимума</em></aside>
-</section>
-<section hidden class="cover finish">
-<small>Конечная &nbsp; / &nbsp; Утренний выпуск</small>
-<h1>Спасибо<br>за внимание!</h1>
-<p>Лев Левахин &nbsp; · &nbsp; Андрей Останин</p>
-<a target="_blank" rel="noopener" href="https://github.com/leonardoWer/itmo_mo_project-5sem__2026">github.com/leonardoWer/itmo_mo_project-5sem__2026 ↗</a>
-<div class="fleet"><img src="../prototype/art/bus-amber.webp" alt=""><img src="../prototype/art/bus-mint.webp" alt=""><img src="../prototype/art/bus-lavender.webp" alt=""></div>
+<a href="https://github.com/leonardoWer/itmo_mo_project-5sem__2026" target="_blank" rel="noopener"><img src="repo.png" alt="QR-код репозитория на GitHub">Открыть репозиторий ↗</a>
+</div>
+<div class="farewell"><img src="../prototype/art/bus-mint.webp" alt="">Спасибо за внимание!</div>
 </section>
 <footer><a href="../prototype-v2/index.html">‹ В игру</a><nav aria-label="Маршрут презентации"></nav><button id="full">На весь экран</button><button id="prev" aria-label="Назад">←</button><output></output><button id="next" aria-label="Вперёд">→</button></footer>
 </main>
-<script src="slides.js?v=2"></script>
+<script src="slides.js?v=3"></script>
 </html>
