@@ -480,9 +480,9 @@
     }
     setTimeout(()=>{
       const {earned}=N.tick(city,site.next);
-      panel.innerHTML='<small>ОТЧЁТ ЗА СМЕНУ · 06:00</small><h2 class="good">Оба автобуса на линии</h2>'+
+      showDemoReport('<small>ЛИТЕЙНОЕ · ОТЧЁТ ЗА СМЕНУ · 06:00</small><h2 class="good">Оба автобуса на линии</h2>'+
         plan+'<p>Выручка · '+cash(result.pay)+'</p><p>Зарядка · '+cash(cost)+'</p>'+
-        '<h2 class="good">Прибыль +'+cash(earned)+'</h2>';
+        '<h2 class="good">Прибыль +'+cash(earned)+'</h2>');
     },duration);
   }
   function settle() {

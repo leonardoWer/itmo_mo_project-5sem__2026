@@ -223,3 +223,15 @@ button.chosen {color:var(--mint);background:#134744;border-color:var(--mint);box
   .demo .district {grid-template-rows:auto auto 1fr}
   .demo body {zoom:clamp(.65,calc(100vh / 775px),1.2)}
 }
+
+.demo .lab { display:grid;grid-template-columns: 2fr 3fr;gap:1rem;align-items:start }
+.lab .paper {padding:1.2rem;font-size:1.15rem}
+.lab h2,.lab p {margin:.65rem 0}
+.lab-tabs {display:grid;gap:.6rem;margin-top:1.5rem}
+.lab-actions {display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-top:.7rem;flex-wrap:wrap}
+.lab .shout {background:#ffc169;color:#351c0a;font-weight:900;border:2px solid #ffe4a8}
+.lab .trace svg {height: min(31vh,260px)}
+.lab .trace small:last-child {display:none}
+.lab table {width:100%;text-align:left;border-collapse:collapse}
+.lab th,.lab td {padding:.7rem .25rem;border-bottom:1px solid #36536b}
+@media(max-width:820px){.demo .lab{grid-template-columns:1fr}}
