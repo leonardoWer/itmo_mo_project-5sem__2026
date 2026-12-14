@@ -10,7 +10,7 @@
   const levels=['I','II','III'];
   const labels={buy:'Купить район',post:'Второй пост',grid:'Сеть 4 кВт',bus:'Электробус D',level:'Нанять Льва',expert:'Нанять Марка'};
   const clock=h=>String(h).padStart(2,'0')+':00';
-  const cash=n=>n.toLocaleString('ru-RU')+(demo?' кр':' кр.');
+  const cash=n=>n.toLocaleString('ru-RU')+' ϟ';
   const icon=(i,staff=false)=>'<i class="portrait '+(staff?'worker':'')+'" style="--x:'+i*50+'%" aria-hidden="true"></i>';
   const button=(name,text,cls='',disabled=false)=>'<button data-do="'+name+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+text+'</button>';
   function notify(message) {
@@ -52,14 +52,14 @@
       const previous=pivot?steps[pivot-1].beforeValues:values;
       html='<p>Ася нашла допустимый план на двух постах. Брони фиксированы. Снижай счёт, сохраняя заряд каждого автобуса.</p>'+
         '<strong>Шаг '+pivot+' / '+steps.length+' · '+cash(last?step.after:step.before)+'</strong><div class="hours">'+
-        p.tariffs.map((rate,h)=>'<div><b>'+clock(h)+'</b><small>'+rate+' кр./кВт·ч</small>'+
+        p.tariffs.map((rate,h)=>'<div><b>'+clock(h)+'</b><small>'+rate+' ϟ/кВт·ч</small>'+
           entries.map((e,i)=>e.hour===h?'<p class="'+(values[i]!==previous[i]?'good':'')+'">'+e.bus+' · '+(values[i]!==previous[i]?previous[i]+' → ':'')+values[i]+' кВт</p>':'').join('')+
           '<small>'+values.reduce((sum,v,i)=>sum+(entries[i].hour===h?v:0),0)+' / 3 кВт</small></div>').join('')+'</div>'+
-        (pivot===1?'<p>B перешёл из 02:00 в 00:00. Сэкономили 2 кр. В 01:00 ещё свободен 1 кВт.</p>':'')+
+        (pivot===1?'<p>B перешёл из 02:00 в 00:00. Сэкономили 2 ϟ. В 01:00 ещё свободен 1 кВт.</p>':'')+
         (last?'<p>Перенесли 1 кВт A в 01:00. Симплекс остановился, потому что на этих бронях нет допустимого шага, снижающего счёт. Что мешает перенести туда ещё 1 кВт A?</p>'+
           act('post','Предел поста A')+act('network','Лимит общей сети')+act('battery','Ёмкость A'):
           act('next','Следующий шаг →'));
-      if(answer) html+='<p class="good">Да. A получает 1 кВт, C берёт 2. При 4 кВт перенесём ещё 1 кВт A, и счёт снизится с 9 до 7 кр.</p>'+act('pass','Утвердить расчёт');
+      if(answer) html+='<p class="good">Да. A получает 1 кВт, C берёт 2. При 4 кВт перенесём ещё 1 кВт A, и счёт снизится с 9 до 7 ϟ</p>'+act('pass','Утвердить расчёт');
     } else if(stage==='heat') {
       const cold=Trials.station(.5),hot=Trials.station(8);
       const a=cold.history[0], b=hot.history[0];
@@ -71,10 +71,10 @@
           '<p class="warn">Холодный поиск отклонил шаг. Сравни шанс с броском и повтори.</p>');
     } else if(stage==='final') {
       html='<p>В двух депо выпуск подтверждён. В порту B задержался до 01:00, а A после объезда нужно 3 кВт·ч. В 02:00 C и D требуют по 2 кВт на один час. Сеть ограничена до 3 кВт.</p>'+
-        '<p>Получишь 37 кр. Содержание стоит 2 кр. Оставь минимум 7 кр. за эту смену. На поиск есть 8 проб, охлаждение 0,95.</p>'+
-        '<label>Питание<select id="supply"><option value="0">Сеть 3 кВт</option><option value="1">4 кВт с генератором за 8 кр.</option></select></label>'+
+        '<p>Получишь 37 ϟ. Содержание стоит 2 ϟ. Оставь минимум 7 ϟ за эту смену. На поиск есть 8 проб, охлаждение 0,95.</p>'+
+        '<label>Питание<select id="supply"><option value="0">Сеть 3 кВт</option><option value="1">4 кВт с генератором за 8 ϟ</option></select></label>'+
         '<label>Температура<select id="temp"><option value="8">8</option><option value="0.5">0,5</option></select></label>'+
-        '<label>Заряд A в 00:00 и 01:00 · тарифы 2 и 6 кр.<select id="split"><option value="1">1 и 2 кВт</option><option value="2">2 и 1 кВт</option></select></label>'+
+        '<label>Заряд A в 00:00 и 01:00 · тарифы 2 и 6 ϟ<select id="split"><option value="1">1 и 2 кВт</option><option value="2">2 и 1 кВт</option></select></label>'+
         act('try','Проверить выпуск')+'<div id="analysis"></div>';
     } else {
       const r=city.finalResult;
@@ -176,7 +176,7 @@
     document.body.classList.toggle('local',!expanded());
     document.querySelectorAll('.late').forEach(el=>el.hidden=!expanded());
     $('hud').innerHTML=(selected<0 || !expanded()?'<a href="index.html">‹ Меню</a>':button('map','‹ Карта'+(alerts?' · ! '+alerts:''),'quiet'))
-      +'<div class="wallet"><b>ϟ</b><strong>'+cash(city.cash)+'</strong><small>+'+earning+' за цикл</small></div>'
+      +'<div class="wallet"><b>ϟ</b><strong>'+city.cash.toLocaleString("ru-RU")+'</strong><small>+'+earning+' за цикл</small></div>'
       +'<div class="goal"><small>ЦЕЛЬ '+(id>=0?' / '+names[id]:'')+'</small><strong>'+task+(price?' · '+cash(price):'')+'</strong>'
       +(price?'<progress max="'+price+'" value="'+Math.min(city.cash,price)+'"></progress>':'')+'</div>'
       +'<div class="score"><small>ПАРК</small><strong>'+total+' / '+(expanded()?12:4)+'</strong></div><div class="pace">'+button('speed','×'+(city.sites[0].speed||1),'quiet')+
@@ -229,7 +229,7 @@
       '<p>'+(o.plan.deficit?'Не хватает '+o.plan.deficit+' кВт·ч. Штраф '+cash(o.fine)+'.':
       'Из премии вычитается перерасход относительно '+cash(N.solve(s).goal)+'. Новый счёт '+cash(o.plan.cost))+'</p></details>'+
       button('order',reserve?'Принять · залог '+cash(reserve):'Принять заявку','primary',city.cash<reserve)+
-      (backup?'<hr><h3>Резервный генератор</h3><p>Ещё 1 кВт при сбое. Аренда 8 кр. из премии даже без сбоя. Худший исход '+cash(Math.min(backup.bad,backup.reward))+' · в среднем '+cash(+backup.expected.toFixed(2))+'</p>'+
+      (backup?'<hr><h3>Резервный генератор</h3><p>Ещё 1 кВт при сбое. Аренда 8 ϟ из премии даже без сбоя. Худший исход '+cash(Math.min(backup.bad,backup.reward))+' · в среднем '+cash(+backup.expected.toFixed(2))+'</p>'+
         button('order:backup','Принять с резервом','quiet',city.cash<Math.max(0,-backup.bad)):'')+
       '<small>Без заявки останется обычная выплата. Залог возвращается при успехе.</small>'+stats+'</div>';
   }
@@ -269,8 +269,8 @@
   function staff(s) {
     if (s.count===2 && !s.id) return '<aside class="equipment mentor"><div class="person">'+icon(0,true)+'<div><small>ЭНЕРГЕТИК</small><h2>Ася</h2></div></div><p>'+
       (s.active?'Две машины успевают. После третьего выпуска нам передадут ещё один автобус. Проверим, хватит ли места.':
-      'За оба рейса получим 10 кр. Каждый час пост обслуживает одну машину. Кому отдать дешёвый час, если A нужно вдвое больше энергии?')+
-      '</p><hr><small>СЛЕДУЮЩАЯ ПОКУПКА</small><h3>Второй пост · 9 кр.</h3><p>Откроется с третьим автобусом.</p></aside>';
+      'За оба рейса получим 10 ϟ. Каждый час пост обслуживает одну машину. Кому отдать дешёвый час, если A нужно вдвое больше энергии?')+
+      '</p><hr><small>СЛЕДУЮЩАЯ ПОКУПКА</small><h3>Второй пост · 9 ϟ</h3><p>Откроется с третьим автобусом.</p></aside>';
     const advice=s.order?'Заявка принята. Дождёмся утреннего расчёта.':
       s.missed && s.active?'Теряем '+cash(s.missed)+' за ночь. Предлагаю пересчитать очередь.':
       s.level===3 && s.active && s.standby?'Я подготовил запасной график. При смене тарифа переключусь сам.':
@@ -286,7 +286,7 @@
       +(s.count===2?'<p>После третьей выплаты прибудет C и откроются улучшения.</p>':'')
       +offer(s,'post','Ещё одно место в каждом часу')+offer(s,'grid','Два поста по 2 кВт одновременно')
       +offer(s,'bus','Ещё один рейс в час прибытия C')+offer(s,'level',skill[1])+offer(s,'expert',skill[2])
-      +(s.count===3 && (s.posts<2 || s.limit<4)?'<small>Для D нужны второй пост и 4 кВт. Покупка автобуса стоит 16 кр.</small>':'')
+      +(s.count===3 && (s.posts<2 || s.limit<4)?'<small>Для D нужны второй пост и 4 кВт. Покупка автобуса стоит 16 ϟ</small>':'')
       +orderCard(s)+specialty(s)+'<small>Покупка останавливает автопилот до проверки нового плана.</small></aside>';
   }
   function location(s) {
@@ -294,14 +294,14 @@
     const note=demo?'Зарядите обе машины к 03:00':!s.id&&!expanded() ? (s.count===2?'Выпусти оба рейса к 03:00. Сравни прибыль двух очередей.':'Подготовь два поста и сеть 4 кВт для четвёртого рейса.') : d.note;
     const scene='<div class="scene-city district'+s.id+'"><div><small>'+(expanded()?'РАЙОН 0'+(s.id+1):'СМЕНА '+(s.ticks+1))+' / '+(s.owned?s.posts+(s.posts===1?' пост · ':' поста · ')+s.limit+' кВт':'Участок свободен')+'</small><h1>'+d.name+'</h1><p>'+note+'</p></div></div>';
     if (!s.owned) {
-      $('city').innerHTML='<section class="property">'+scene+'<div class="paper"><h2>Новый филиал</h2><p>Два автобуса, один пост, сеть 3 кВт и энергетик Ася. Оплата первых двух рейсов '+cash(d.pay)+'.</p><p>Тарифы по часам · '+d.rates.join(' / ')+' кр. за кВт·ч</p>'+offer(s,'buy',city.cash<d.price?'Накопи ещё '+cash(d.price-city.cash):'Средства готовы')+'</div></section>';
+      $('city').innerHTML='<section class="property">'+scene+'<div class="paper"><h2>Новый филиал</h2><p>Два автобуса, один пост, сеть 3 кВт и энергетик Ася. Оплата первых двух рейсов '+cash(d.pay)+'.</p><p>Тарифы по часам · '+d.rates.join(' / ')+' ϟ за кВт·ч</p>'+offer(s,'buy',city.cash<d.price?'Накопи ещё '+cash(d.price-city.cash):'Средства готовы')+'</div></section>';
       return;
     }
     const p=N.problem(s);
     const milestones=[['Первый выпуск',s.ticks>0],['Рейс C',s.count>=3],['Два поста',s.posts===2],['4 кВт',s.limit===4],['Рейс D',s.count===4]];
     $('city').innerHTML='<div class="district">'+scene+
       '<div class="road">'+milestones.map(([t,done])=>'<span class="'+(done?'complete':'')+'">'+(done?'✓ ':'')+t+'</span>').join('')+'</div>'+
-      (expanded() && !s.id && !city.sites[1].owned && !city.sites[2].owned ? '<div class="invitation"><div><small>НОВЫЙ КОНТРАКТ</small><h2>Вокзал ищет оператора</h2><p>Твоё депо продолжит работу. Посмотри, где можно открыть филиал за 35 кр.</p></div>'+button('map','Посмотреть предложение','primary')+'</div>':'')+
+      (expanded() && !s.id && !city.sites[1].owned && !city.sites[2].owned ? '<div class="invitation"><div><small>НОВЫЙ КОНТРАКТ</small><h2>Вокзал ищет оператора</h2><p>Твоё депо продолжит работу. Посмотри, где можно открыть филиал за 35 ϟ</p></div>'+button('map','Посмотреть предложение','primary')+'</div>':'')+
       (N.won(city)?'<div class="invitation"><h2>12 рейсов на линии. Город продлил контракт.</h2>'+button('map','Итоги','primary')+'</div>':'')+
       (s.report?'<div class="receipt">'+s.report+'</div>':'')+
       (s.incident?'<div class="incident"><b>!</b><div><strong>Доход остановлен</strong><p>'+s.incident+'</p></div></div>':'')
@@ -319,7 +319,7 @@
       +schedule(s.entries,p)+(s.standby?'<details><summary>Запасной план на смену тарифа</summary>'+schedule(s.standby,N.problem({...s,reverse:!s.reverse}))+'</details>':'')+button('edit','Перенастроить','quiet',!!s.order);
   }
   function schedule(entries,p) {
-    return '<div class="hours">'+p.tariffs.map((t,h)=>'<div><strong>'+clock(h)+'</strong><small>'+t+' кр./кВт·ч</small>'+entries.filter(e=>e.hour===h).map(e=>'<p>'+e.bus+' · '+e.power+' кВт</p>').join('')+'</div>').join('')+'</div>';
+    return '<div class="hours">'+p.tariffs.map((t,h)=>'<div><strong>'+clock(h)+'</strong><small>'+t+' ϟ/кВт·ч</small>'+entries.filter(e=>e.hour===h).map(e=>'<p>'+e.bus+' · '+e.power+' кВт</p>').join('')+'</div>').join('')+'</div>';
   }
   function select(key,label,values,format) {
     return '<label>'+label+'<select id="'+key+'">'+values.map(x=>'<option value="'+x+'" '+(draft[key]===x?'selected':'')+'>'+format(x)+'</option>').join('')+'</select></label>';
@@ -332,10 +332,10 @@
       +'<div class="queues">'+alternatives.map((r,i)=>button('queue:'+i,
         '<small>00:00 → 01:00</small><strong>'+(i?'B → A':'A → B')+'</strong><span>Счёт '+cash(r.plan.cost)+' · прибыль '+cash(r.rate)+'</span>',choice===i?'chosen':'')).join('')+'</div>'
       +(choice===-1?'<p class="dim">Выбери порядок зарядки. До запуска решение можно менять.</p>':
-        '<p class="'+(choice?'good':'warn')+'">'+(choice?'A берёт 2 кВт·ч в дешёвый час. Расходы снизились с 7 до 5 кр.':'Оба успеют, но на A уйдёт 6 кр. Проверь другую очередь.')+'</p>');
+        '<p class="'+(choice?'good':'warn')+'">'+(choice?'A берёт 2 кВт·ч в дешёвый час. Расходы снизились с 7 до 5 ϟ':'Оба успеют, но на A уйдёт 6 ϟ. Проверь другую очередь.')+'</p>');
     if (demo) {
       $('console').querySelector('p:last-child').textContent=choice<0?'Выберите очередь':
-        choice?'Дешёвый час достался A · Экономия 2 кредита':'На зарядку A уйдёт 6 кредитов · Попробуйте поменять очередь';
+        choice?'Дешёвый час достался A · Экономия 2 ϟ':'На зарядку A уйдёт 6 ϟ · Попробуйте поменять очередь';
     }
     if(choice<0) return;
     result=alternatives[choice];
@@ -387,12 +387,12 @@
       +'<p>Отжиг меняет очередь. '+(express?'Чтобы выйти из тупика, поиск может временно принять более дорогой план.':'Приоритет удерживает место A даже при нулевой мощности.')+' Чем выше температура и ближе коэффициент охлаждения к 1, тем чаще поиск пробует дорогие ходы.</p>'
       +'<div class="controls">'+select('temperature','Температура',[.5,2,4,8],String)+select('cooling','Охлаждение',[.6,.8,.95],String)
       +(express?'<small>Экспресс · ручная бронь недоступна. Настрой отжиг.</small>':select('anchor','Приоритет A',[-1,0,1,2],v=>v===-1?'Свободно':clock(v)))+'</div>'
-      +'<div class="actions">'+button('run','Пересчитать · '+(fee?'1 кр.':'бесплатно'),'quiet',fee>city.cash)+
+      +'<div class="actions">'+button('run','Пересчитать · '+(fee?'1 ϟ':'бесплатно'),'quiet',fee>city.cash)+
       button('heat','Подстегнуть · T 8','quiet',fee>city.cash)+'</div>'+
-      '<small>Бесплатных пересчётов до выплаты · '+free+'. Далее 1 кр. за запуск. Подстегнуть задаёт T = 8 и охлаждение 0,95. Текущий план действует до пересчёта.</small>'+
+      '<small>Бесплатных пересчётов до выплаты · '+free+'. Далее 1 ϟ за запуск. Подстегнуть задаёт T = 8 и охлаждение 0,95. Текущий план действует до пересчёта.</small>'+
       (previous!=null?'<p>Прошлый счёт '+cash(previous)+' · сейчас '+cash(plan.cost)+'</p>':'')
       +'<p class="'+(ok?'good':'warn')+'">'+(plan.deficit?'Дефицит '+plan.deficit+' кВт·ч. Сними конфликтующую бронь или добавь пост.':
-        'Энергия · '+(old.deficit?'был дефицит':cash(old.cost))+' → '+cash(plan.cost)+(ok?' · бюджет соблюдён':(express?' · теряем 5 кр. за цикл. Измени температуру и охлаждение.':' · попробуй поднять T или закрепить A в другой час.')))+'</p>'
+        'Энергия · '+(old.deficit?'был дефицит':cash(old.cost))+' → '+cash(plan.cost)+(ok?' · бюджет соблюдён':(express?' · теряем 5 ϟ за цикл. Измени температуру и охлаждение.':' · попробуй поднять T или закрепить A в другой час.')))+'</p>'
       +example
       +(!ok?'<details><summary>Что можно изменить?</summary><p>'+hint+'</p></details>':'')
       +'<details><summary>Как сработал поиск · '+run.history.length+' ходов</summary><p>Чем ближе охлаждение к 1, тем дольше сохраняется высокая температура. Симплекс пересчитывает цену каждой перестановки.</p>'
@@ -401,7 +401,7 @@
       +'<p>Первый запуск · '+cash(result.original.best.cost)+'. Лучший план сохраняется отдельно.</p></details>'
       +'<hr><small>02 / СИМПЛЕКС</small><h2>Распредели мощность</h2><p>'+(draft.level>=2?'Команда сохранила кВт совпавших броней. ':'')+'Дай каждому рейсу нужный заряд. Один пост выдаёт до 2 кВт за час. Начни с дешёвого часа.</p>'
       +'<div class="actions">'+button('delegate','Поручить Асе','quiet',!!plan.deficit)+button('restore','Штатный план','quiet')+'</div>'
-      +'<div class="hours">'+p.tariffs.map((t,h)=>'<div><strong>'+clock(h)+'</strong><small>'+t+' кр./кВт·ч</small>'+plan.entries.map((e,i)=>e.hour===h?'<label>'+e.bus+'<select aria-label="'+e.bus+' '+clock(h)+' кВт" data-power="'+i+'">'+[0,1,2].map(n=>'<option value="'+n+'">'+n+' кВт</option>').join('')+'</select></label>':'').join('')+'<small id="load'+h+'"></small></div>').join('')+'</div>'
+      +'<div class="hours">'+p.tariffs.map((t,h)=>'<div><strong>'+clock(h)+'</strong><small>'+t+' ϟ/кВт·ч</small>'+plan.entries.map((e,i)=>e.hour===h?'<label>'+e.bus+'<select aria-label="'+e.bus+' '+clock(h)+' кВт" data-power="'+i+'">'+[0,1,2].map(n=>'<option value="'+n+'">'+n+' кВт</option>').join('')+'</select></label>':'').join('')+'<small id="load'+h+'"></small></div>').join('')+'</div>'
       +'<div id="balance" aria-live="polite"></div><p>Рейсы '+cash(pay)+' − энергия '+cash(plan.cost)+' − содержание '+cash(upkeep)+' · прогноз команды '+cash(rate)+'</p>'
       +button('apply','Запустить автопилот','primary',!ok)+(city.sites[selected].active?button('cancel','Отмена','quiet'):'');
     balance();
@@ -530,7 +530,7 @@
     const s=city.sites[selected];
     if((action==='run'||action==='heat') && draft && !opening()) {
       const fee=(s.searches||0)>=2?1:0;
-      if(city.cash<fee) return notify('Для пересчёта нужен 1 кр. Верни штатный план.');
+      if(city.cash<fee) return notify('Для пересчёта нужен 1 ϟ. Верни штатный план.');
       city.cash-=fee;
       s.searches=(s.searches||0)+1;
       s.lastCost=result.plan.deficit?null:result.plan.cost;

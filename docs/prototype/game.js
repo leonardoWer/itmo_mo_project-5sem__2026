@@ -20,7 +20,7 @@
     const last = digits % 10;
     return words[digits >= 11 && digits <= 14 ? 2 : last === 1 ? 0 : last >= 2 && last <= 4 ? 1 : 2];
   };
-  const formatCost = cost => `${cost} ${plural(cost, ['кредит', 'кредита', 'кредитов'])}`;
+  const formatCost = cost => `${cost} ϟ`;
   const formatCharge = amount => `${amount} ${plural(amount, ['единица', 'единицы', 'единиц'])} заряда`;
   const canEdit = () => state.phase === 'plan' || state.phase === 'live';
   const icon = bus => `<span aria-hidden="true" class="route-icon ${bus.color}">${bus.icon}</span>`;
@@ -159,7 +159,7 @@
     const balance = `${displayedCost} / ${level.budget}`;
     byId('cost').setAttribute('aria-live', charging ? 'off' : 'polite');
     if (byId('cost').textContent !== balance) byId('cost').textContent = balance;
-    byId('cost-label').textContent = training && !practice ? 'План и бюджет · кредитов' : 'Потрачено / бюджет · кредитов';
+    byId('cost-label').textContent = training && !practice ? 'План и бюджет · ϟ' : 'Потрачено / бюджет · ϟ';
     byId('cost').classList.toggle('bad', displayedCost > level.budget);
     const history = byId('trial-history');
     history.hidden = lesson !== 4;
@@ -487,7 +487,7 @@
       return `<button type="button" class="choice hour ${level.tariffs[at] === Math.min(...level.tariffs) ? 'cheap' : ''} ${error ? 'bad' : ''}"
         data-action="hour" data-post="${post}" data-slot="${at}" data-focus="hour-${at}" aria-pressed="${at === slot}"
         style="--power-level:${item ? 100 * item.power / vehicle.maxPower : 0}%" ${lesson === 1 ? 'disabled' : ''}
-        aria-label="${hour(at)}, тариф ${level.tariffs[at]} кредита, ${vehicle ? 'рейс ' + vehicle.number + ', ' + item.power + ' кВт' : 'свободно'}">
+        aria-label="${hour(at)}, тариф ${level.tariffs[at]} ϟ, ${vehicle ? 'рейс ' + vehicle.number + ', ' + item.power + ' кВт' : 'свободно'}">
         <span>${hour(at)} · цена ${level.tariffs[at]}</span><strong>${vehicle ? icon(vehicle) + ' ' : ''}${description}</strong></button>`;
     }).join('');
     const linked = booking && linkedReservation(post, slot, bus);
@@ -553,7 +553,7 @@
     const position = [['0%', '0%'], ['80%', '0%'], ['80%', '60%']][vertex];
     const explanations = [
       'Оба автобуса заряжаются в дорогих окнах. Кому выгоднее дать дешёвый час первым?',
-      'Рейс 24 берёт в 01:00 весь нужный заряд и экономит 16 кредитов.',
+      'Рейс 24 берёт в 01:00 весь нужный заряд и экономит 16 ϟ.',
       'Рейс 61 получает 12 кВт·ч. Общая мощность 8 + 12 = 20 кВт, доступный лимит исчерпан.',
     ];
     return panelMarkup('Симплекс · дешёвый час', gauge +
@@ -590,7 +590,7 @@
       <h2 tabindex="-1" id="result-title">${success ? 'Отличная смена!' : ready === level.buses.length ? 'Бюджет превышен' : 'Не все рейсы вышли'}</h2>
       ${success ? '<img src="art/station.webp" alt="Утренняя остановка у вокзала">' : ''}
       <div class="result-stats"><div><strong>${ready} из ${level.buses.length}</strong><span>рейсов вышло</span></div>
-        <div><strong>${forecast.cost} из ${level.budget}</strong><span>кредитов потрачено</span></div></div>
+        <div><strong>${forecast.cost} из ${level.budget}</strong><span>потрачено · ϟ</span></div></div>
       <ul class="result-routes">${reasons}</ul>
       <p class="${overflow > 0 ? 'warning' : 'meta'}">${note}</p>
       ${outages.length ? `<p class="warning">В ${outages.map(hour).join(', ')} посты отключились из-за перегрузки.</p>` : ''}

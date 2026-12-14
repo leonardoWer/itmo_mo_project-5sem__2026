@@ -23,7 +23,7 @@ const Dispatch = (() => {
     const plan = D.evaluate(p, entries);
     const cost = entries.reduce((sum,e) => sum + e.power * p.tariffs[e.hour], 0);
     if (deficit > plan.deficit + D.EPS || cost > plan.cost + D.EPS)
-      return fail('На этих же бронях симплекс даёт дефицит ' + plan.deficit + ' и счёт ' + plan.cost + ' кр. Перенеси мощность в дешёвый час до ближайшего ограничения.');
+      return fail('На этих же бронях симплекс даёт дефицит ' + plan.deficit + ' и счёт ' + plan.cost + ' ϟ. Перенеси мощность в дешёвый час до ближайшего ограничения.');
     if (plan.deficit >= benchmark.deficit - D.EPS && cost > benchmark.cost + D.EPS)
       return fail('Мощности подобраны. Теперь измени сами брони, чтобы уложиться в бюджет.');
     // При равной цене возможны разные оптимальные распределения.

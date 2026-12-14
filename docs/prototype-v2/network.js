@@ -152,7 +152,7 @@ const Network = (() => {
     const reserve=Math.max(0,-o.bad);
     city.cash-=reserve;
     s.order={reserve,amount,success:!changed||!o.plan.deficit,
-      reason:(secure?'Аренда 1 кВт · ':'')+(!changed?'По графику':o.event+(o.plan.deficit?' · недозаряд '+o.plan.deficit+' кВт·ч':' · новый счёт '+o.plan.cost+' кр.'))};
+      reason:(secure?'Аренда 1 кВт · ':'')+(!changed?'По графику':o.event+(o.plan.deficit?' · недозаряд '+o.plan.deficit+' кВт·ч':' · новый счёт '+o.plan.cost+' ϟ'))};
     return true;
   }
   function speed(city,value,now) {
@@ -187,7 +187,7 @@ const Network = (() => {
         earned+=reserve+amount;
         s.income+=amount;
         s.contracts=(s.contracts||0)+Number(success);
-        s.report='Ночь '+(s.ticks+1)+' · '+orders[s.id].name+' · '+reason+' · '+(amount>=0?'+':'')+amount+' кр.';
+        s.report='Ночь '+(s.ticks+1)+' · '+orders[s.id].name+' · '+reason+' · '+(amount>=0?'+':'')+amount+' ϟ';
         delete s.order;
       }
       s.next+=duration*count;

@@ -46,7 +46,7 @@ const Company = (() => {
     if (company.night < 2) return 'Откроется после первого выпуска';
     if (item.requires && !owns(company, item.requires)) return 'Сначала купи автобус ' + asset.slice(-1);
     if (['explorer', 'steady'].includes(asset) && company.staff !== 'regular') return 'Слот диспетчера занят';
-    if (company.cash < item.price) return 'Не хватает ' + (item.price - company.cash) + ' кр.';
+    if (company.cash < item.price) return 'Не хватает ' + (item.price - company.cash) + ' ϟ';
     return '';
   }
 

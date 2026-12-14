@@ -32,7 +32,7 @@ const Trials = (() => {
     if(!D.forecast(p,{entries}).every(b=>b.ready)) return {error:'Проверь заряд всех машин.'};
     const cost=entries.reduce((v,e)=>v+e.power*p.tariffs[e.hour],0);
     const income=37-cost-8-2;
-    if(income<7) return {error:'Все успели, но прибыль '+income+' кр. Перенеси 1 кВт A из часа по 6 кр. в час по 2 кр.'};
+    if(income<7) return {error:'Все успели, но прибыль '+income+' ϟ. Перенеси 1 кВт A из часа по 6 ϟ в час по 2 ϟ'};
     return {cost,income,benchmark:run.best.cost,entries};
   }
   function chart(run) {

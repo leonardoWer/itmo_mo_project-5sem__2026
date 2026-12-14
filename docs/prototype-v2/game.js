@@ -4,7 +4,7 @@
   const { STAFF, EPS, makeProblem, search, evaluate, forecast, settle, executeHour } = Depot;
   const byId = id => document.getElementById(id);
   const number = value => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(Math.abs(value) < EPS ? 0 : value);
-  const money = value => number(value) + ' кр.';
+  const money = value => number(value) + ' ϟ';
   const signed = value => (value > EPS ? '+' : '') + money(value);
   const clock = hour => String(hour).padStart(2, '0') + ':00';
   const empty = { entries: [], cost: 0 };
@@ -152,8 +152,8 @@
         'A нужно 3 кВт·ч. Раздели заряд между часами и проверь предел сети.',
         'Подготовь два поста и сеть 4 кВт для одновременных рейсов.',
         'Собери четыре маршрута. Оставь запас на случай срыва.',
-        'Городской контракт · переживи задержку, выпусти 4 рейса и сохрани 6 кр.'
-      ][company.night] || 'Выпусти четыре рейса и сохрани 6 кр. в кассе.')
+        'Городской контракт · переживи задержку, выпусти 4 рейса и сохрани 6 ϟ'
+      ][company.night] || 'Выпусти четыре рейса и сохрани 6 ϟ в кассе.')
       : 'Подготовь два автобуса и выпусти их по плану диспетчерской.';
     byId('scene-copy').innerHTML = '<p class="kicker">' + (company
       ? 'Автопарк ' + Company.fleetSize(company) + '/4 · Прогноз выездов ' + (state.run ? outcome.outcomes.filter(bus => bus.ready).length : '—') + '/4' : 'Пробная смена')
@@ -233,7 +233,7 @@
       const load = entries.reduce((sum, entry) => sum + entry.power, 0);
       return '<div class="hour ' + (done ? 'done' : (!compact && hour === p.start ? 'focus-hour' : '')) + '">'
         + '<div class="hour-head"><strong>' + clock(hour) + '–' + clock(hour + 1) + '</strong><small>' + tariff
-        + ' кр./кВт·ч' + (done ? ' · факт' : '') + '</small></div>'
+        + ' ϟ/кВт·ч' + (done ? ' · факт' : '') + '</small></div>'
         + Array.from({ length: p.posts }, (_, post) => {
           const entry = entries.find(item => item.post === post);
           const pinned = !done && p.pin?.hour === hour && p.pin?.post === post;
@@ -285,7 +285,7 @@
       return '<h3 class="' + (bankrupt ? 'bad' : 'good') + '">' + (bankrupt ? 'Депо обанкротилось'
         : won ? 'Цель достигнута' : 'Выезды ' + exits + ' из ' + result.outcomes.length) + '</h3>'
         + (won && !bankrupt ? '<p>Депо смогло выпустить четыре рейса за ночь и сохранить резерв. Можно продолжить работу.</p>' : '')
-        + (result.bonus ? '<p class="good">Точный план с первой проверки · +3 кр.</p>' : '')
+        + (result.bonus ? '<p class="good">Точный план с первой проверки · +3 ϟ</p>' : '')
         + '<p>Изменение кассы за ночь ' + signed(state.cash - snapshot.cash) + '</p>'
         + (state.openingComparison ? '<p>Утренний прогноз ' + money(state.openingComparison.closing) + ' · факт ' + money(state.cash)
           + ' ' + (state.openingComparison.saved
@@ -300,7 +300,7 @@
     const rows = [
       ['Касса на старте', money(snapshot.cash)], ['Пост и найм', '−' + money(state.invested)],
       ['Оплата рейсов', '+' + money(result.revenue)], ['Электричество', '−' + money(result.energy)],
-      ['Расходы депо', '−2 кр.'], ['Оклад диспетчера', '−' + money(STAFF[state.staff].salary)],
+      ['Расходы депо', '−2 ϟ'], ['Оклад диспетчера', '−' + money(STAFF[state.staff].salary)],
       ['Внеплановая работа', '−' + money(Number(state.hot))], ['Штрафы', '−' + money(result.penalty)],
       ['Остаток', '<strong>' + money(state.cash) + '</strong>']
     ];
@@ -313,13 +313,13 @@
   function growthBarrier() {
     const company = state.company;
     if (company.reached) return 'Городской парк открыт. Следи за резервом.';
-    if (!Company.owns(company, 'busC') && !Company.owns(company, 'busD')) return 'Открой Вокзал за 7 или Набережную за 8 кр. В цену входит автобус. В третью ночь B вернётся поздно и освободит пост.';
-    if (!Company.owns(company, 'post')) return 'Второй пост за 5 кр. позволит заряжать два автобуса одновременно.';
+    if (!Company.owns(company, 'busC') && !Company.owns(company, 'busD')) return 'Открой Вокзал за 7 или Набережную за 8 ϟ. В цену входит автобус. В третью ночь B вернётся поздно и освободит пост.';
+    if (!Company.owns(company, 'post')) return 'Второй пост за 5 ϟ позволит заряжать два автобуса одновременно.';
     if (company.night < 7 && Company.owns(company,'routeC') && Company.owns(company,'routeD') && Company.owns(company,'grid')) return 'Парк собран. В седьмую ночь город проверит, как ты справишься с задержкой.';
     if (!Company.owns(company,'busC') || !Company.owns(company,'busD')) return 'Для двух новых рейсов в один час нужны сеть 4 кВт и оба автобуса.';
     if (!Company.owns(company, 'routeC') || !Company.owns(company, 'routeD')) return 'Следующий шаг · оформи лицензию для автобуса.';
     if (!Company.owns(company, 'grid')) return 'В 01:00–02:00 нужно 4 кВт·ч. Сеть 3 кВт даёт на 1 кВт·ч меньше.';
-    return 'Проверь, активны ли оба рейса и останется ли резерв 6 кр.';
+    return 'Проверь, активны ли оба рейса и останется ли резерв 6 ϟ';
   }
 
   function editable() {
@@ -394,14 +394,14 @@
       + Company.pinOptions(p).map(choice => {
         const key = choice.bus + '-' + choice.hour;
         return '<option value="' + key + '"' + (key === pin ? ' selected' : '') + '>' + choice.bus + ' · ' + clock(choice.hour)
-          + ' · ' + p.tariffs[choice.hour] + ' кр./кВт·ч</option>';
+          + ' · ' + p.tariffs[choice.hour] + ' ϟ/кВт·ч</option>';
       }).join('') + '</select></details>' : '';
     return (state.replan ? '<p class="notice">До сбоя · ' + summary(state.replan.outcome)
       + '<br>После сбоя · ' + summary(outcome) + '</p>' : '')
       + (state.previousResult ? '<p class="notice">Прошлая попытка · ' + summary(state.previousResult) + '<br>Прогноз · ' + summary(outcome) + '</p>' : '') + campaignRoster(outcome, p) + '<details><summary>Как сложится касса · ' + money(outcome.closing) + '</summary>'
       + campaignLedger(outcome) + '</details>' + input + (Company.owns(company, 'audit') ? diagnostic(p, outcome)
         : canEdit && company.night > 1 ? '<div class="box purchase"><h3>Расчётное бюро</h3><p>Покажет дефицит мощности и цену горячего поиска до оплаты.</p>'
-          + '<div class="actions">' + btn('asset-audit', 'Открыть за 2 кр.', { disabled: Boolean(Company.gate(company, 'audit')) })
+          + '<div class="actions">' + btn('asset-audit', 'Открыть за 2 ϟ', { disabled: Boolean(Company.gate(company, 'audit')) })
           + '</div></div>' : '');
   }
 
@@ -454,7 +454,7 @@
       + '<div class="details-grid"><div class="box"><h3>Оставить обычный план</h3><p>' + summary(base) + ' к утру</p></div>'
       + '<div class="box"><h3>' + (state.searchReview ? 'Выполненный горячий поиск' : 'Поднять температуру') + '</h3><p>'
       + summary({ ...heated, closing: heated.closing - Company.HOT_PRICE }) + ' к утру</p><p>Цена ' + money(price)
-      + ' · ' + money(Company.HOT_PRICE) + ' сразу, затем по 1 кр. две ночи. Эффект на кассу за все три ночи ' + signed(gain) + '</p></div></div>'
+      + ' · ' + money(Company.HOT_PRICE) + ' сразу, затем по 1 ϟ две ночи. Эффект на кассу за все три ночи ' + signed(gain) + '</p></div></div>'
       + '<p class="' + (gain > EPS ? 'good' : 'warn') + '">'
       + (gap ? 'В окне ' + clock(gap.from) + '–' + clock(gap.to) + ' не хватает ' + number(gap.gap)
         + ' кВт·ч. Температура не добавляет мощности. Проверь посты, сеть и принятые рейсы.'
@@ -478,7 +478,7 @@
     }
     byId('desk').innerHTML = '<div class="section-head"><h2 id="desk-title" tabindex="-1">Семён «Катушка»</h2>'
       + btn('close-panel', 'Закрыть', { kind: 'quiet' }) + '</div>' + (learning && state.run && !state.hot ? hotLesson() : '') + '<div class="box"><p>Высокая температура даёт поиску шанс пройти через дорогой вариант.</p>'
-      + '<div class="actions">' + btn('hot', 'Наорать · 1 кр.', { kind: 'danger', disabled: state.hot || !state.run || !editable() || !state.guess })
+      + '<div class="actions">' + btn('hot', 'Наорать · 1 ϟ', { kind: 'danger', disabled: state.hot || !state.run || !editable() || !state.guess })
       + '</div></div>';
   }
 
@@ -569,12 +569,12 @@
       equipment: () => companyItem('post', 'Даёт ещё одно место зарядки. Оба поста делят общий лимит сети.')
         + companyItem('grid', 'Увеличивает общий лимит с 3 до 4 кВт. Для одновременных 2 + 2 кВт нужны также два поста.'),
       routes: () => companyItem('busC', 'Автобус для вокзального маршрута. Содержание начисляется и в простое.')
-        + routeContract('C', '01:00–02:00 · 2 кВт·ч · выручка 9 кр. · штраф 5 кр.')
+        + routeContract('C', '01:00–02:00 · 2 кВт·ч · выручка 9 ϟ · штраф 5 ϟ')
         + companyItem('busD', 'Автобус для маршрута на набережную. Для открытия рейса нужна лицензия.')
-        + routeContract('D', '01:00–02:00 · 2 кВт·ч · выручка 11 кр. · штраф 5 кр.'),
+        + routeContract('D', '01:00–02:00 · 2 кВт·ч · выручка 11 ϟ · штраф 5 ϟ'),
       staff: () => '<div class="box"><h3>Диспетчер · ' + STAFF[company.staff].name + '</h3><p>Стартовая T '
         + number(STAFF[company.staff].temperature) + ' · охлаждение ×' + number(STAFF[company.staff].cooling) + '</p></div>'
-        + '<div class="box purchase"><h3>Внеплановый поиск</h3><p>Поднять T до ' + number(state.tuned ? state.temp : 8) + '. Сразу −2 кр. Затем две ночи по −1 кр. за восстановление.'
+        + '<div class="box purchase"><h3>Внеплановый поиск</h3><p>Поднять T до ' + number(state.tuned ? state.temp : 8) + '. Сразу −2 ϟ. Затем две ночи по −1 ϟ за восстановление.'
         + ' Повторный запуск в этот срок закрыт.</p>'
         + (Company.windowGap(problem()) ? '<p class="warn">Не хватает мощности в окне. Отжиг не добавит посты или кВт.</p>'
           : '<p>Пробуй, если смена брони может окупить доплату. Улучшение не гарантировано.</p>')
@@ -582,8 +582,8 @@
           + 'Восстановление · ' + Math.min(company.fatigue, Company.HOT_RECOVERY) + ' ноч.</p>' : '')
         + '<div class="actions">' + btn('compare-search', 'Сравнить обычный и горячий поиск', {
           disabled: !editable() || (state.hot && !state.searchReview) }) + '</div></div>'
-        + companyItem('explorer', 'T = 3 · охлаждение ×0,8 · оклад 1 кр. за ночь.')
-        + companyItem('steady', 'T = 0,5 · охлаждение ×0,95 · оклад 1 кр. за ночь.')
+        + companyItem('explorer', 'T = 3 · охлаждение ×0,8 · оклад 1 ϟ за ночь.')
+        + companyItem('steady', 'T = 0,5 · охлаждение ×0,95 · оклад 1 ϟ за ночь.')
     };
     byId('desk').innerHTML = '<div class="section-head"><div><h2 id="desk-title" tabindex="-1">Управление депо</h2>'
       + '<small>Содержание ' + money(Company.upkeep(company)) + ' за ночь. Лицензия включает ежедневный рейс.</small></div>'
@@ -638,7 +638,7 @@
     return (step ? '<p><strong>Отжиг.</strong> ' + place(step.move.from) + ' → ' + place(step.move.to)
       + ' · Оценка ' + number(step.candidate.score) + (step.accepted ? ' · принято' : ' · отклонено') + '.</p>' : '')
       + '<p><strong>Симплекс для этой попытки.</strong> ' + clock(hour) + ' · ' + (powers.join(', ') || 'Нет подачи') + ' · Лимит '
-      + searchProblem.limit + ' кВт · Тариф ' + searchProblem.tariffs[hour] + ' кр./кВт·ч.</p>'
+      + searchProblem.limit + ' кВт · Тариф ' + searchProblem.tariffs[hour] + ' ϟ/кВт·ч.</p>'
       + (state.control ? '<p>Те же брони при 4 кВт · ' + money(evaluate({ ...searchProblem, limit: 4 }, best.entries).cost) + '.</p>' : '')
       + '<div class="actions">' + btn('trace', 'Шаг расчёта') + '</div>' + comparison
       + '<h3>План к исполнению</h3>'
@@ -676,7 +676,7 @@
       + '<div class="box"><h3>Симплекс · поворот таблицы</h3>'
       + (pivot ? '<p>' + pivot.goal + ' · Фаза ' + pivot.phase + '</p><p>Входит в базис: ' + pivot.entering
         + '<br>Выходит: ' + pivot.leaving + '</p><p>' + (pivot.phase === 1 ? 'Сумма искусственных переменных '
-          : pivot.goal === 'Минимум дефицита' ? 'Дефицит, кВт·ч ' : 'Стоимость, кр. ') + number(pivot.before) + ' → ' + number(pivot.after)
+          : pivot.goal === 'Минимум дефицита' ? 'Дефицит, кВт·ч ' : 'Стоимость, ϟ ') + number(pivot.before) + ' → ' + number(pivot.after)
         + ' · Опорный элемент ' + number(pivot.element) + '</p><small>Переменная рейса соответствует мощности в указанном часу. Запас относится к ограничению. Фаза 1 убирает искусственные переменные, фаза 2 улучшает цель.</small>'
         : '<p>Начальный базис уже оптимален, поворотов не было.</p>') + '</div></div>'
       + '<details><summary>Все попытки отжига</summary><div class="trace">' + run.history.map(row).join('') + '</div></details>';
@@ -696,7 +696,7 @@
     const steps = [['post','II пост'],['grid','4 кВт'],['routeC','Вокзал'],['routeD','Набережная']];
     return '<div class="milestones">' + steps.map(([id,name]) =>
       '<span class="' + (Company.owns(c,id) ? 'done' : '') + '">' + (Company.owns(c,id) ? '✓ ' : '') + name + '</span>').join('')
-      + '<span class="' + (c.reached ? 'done' : '') + '">Финал · с 7-й ночи · 4 рейса · 6 кр.</span></div>';
+      + '<span class="' + (c.reached ? 'done' : '') + '">Финал · с 7-й ночи · 4 рейса · 6 ϟ</span></div>';
   }
 
   function tuning() {
@@ -707,10 +707,10 @@
     const select = (key, values, current) => '<select id="' + key + '">' + values.map(v =>
       '<option value="' + v + '"' + (current === v ? ' selected' : '') + '>' + number(v) + '</option>').join('') + '</select>';
     const steps = run.history.slice(0,6);
-    return '<p>Испытай отжиг на стартовых бронях A и B до покупок. Снизь счёт с 13 до 8 кр. за 24 попытки. Испытание бесплатно. В депо запуск оплачивается отдельно.</p>'
+    return '<p>Испытай отжиг на стартовых бронях A и B до покупок. Снизь счёт с 13 до 8 ϟ за 24 попытки. Испытание бесплатно. В депо запуск оплачивается отдельно.</p>'
       + '<p>Чтобы освободить дешёвый час для A, поиск должен пережить временный рост цены. Подними T и сохрани тепло до пятого хода. Каждый ход умножает T на коэффициент охлаждения.</p>'
       + '<div class="tune"><label>Стартовая T ' + select('temp',[.5,1,2,3,4,5,6,7,8],temp) + '</label><label>Коэффициент ' + select('cooling',[.5,.6,.7,.8,.9,.95],cooling) + '</label></div>'
-      + '<p class="notice">Лучший счёт · ' + money(run.best.cost) + ' / цель 8 кр.</p>'
+      + '<p class="notice">Лучший счёт · ' + money(run.best.cost) + ' / цель 8 ϟ</p>'
       + '<small>Ход проходит, если шанс exp(−Δ/T) выше броска. Улучшение принимается всегда. Зелёный ход принят, красный отклонён.</small>'
       + '<div class="thermal"><b>Ход</b><b>Δ</b><b>T</b><b>Шанс</b><b>Бросок</b><b>Счёт</b>'
       + steps.map((s,i) => '<span>' + (i+1) + (s.accepted ? ' ✓' : ' ×') + '</span><span class="' + (s.accepted ? 'good' : 'bad') + '">' + (s.delta>0?'+':'') + number(s.delta)
@@ -726,7 +726,7 @@
     const cells = p.tariffs.map((rate,hour) => {
       if (hour < p.start) return '';
       const load = Object.values(draft).filter(e=>e.hour===hour).reduce((a,e)=>a+e.power,0);
-      let html = '<div class="slot"><strong>' + clock(hour) + ' · ' + rate + ' кр./кВт·ч</strong><small class="' + (load>p.limit?'bad':'good') + '">Сеть ' + load + '/' + p.limit + ' кВт</small>';
+      let html = '<div class="slot"><strong>' + clock(hour) + ' · ' + rate + ' ϟ/кВт·ч</strong><small class="' + (load>p.limit?'bad':'good') + '">Сеть ' + load + '/' + p.limit + ' кВт</small>';
       for (let post=0; post<p.availability[hour]; post++) {
         const key = hour + '-' + post;
         const pin = p.pin?.hour===hour && p.pin.post===post ? p.pin.bus : null;
@@ -740,7 +740,7 @@
     const cost = entries.reduce((a,e)=>a+p.tariffs[e.hour]*e.power,0);
     return '<p>' + (state.disruption === 'delay' ? 'Объезд · B вернётся в 02:00. Теперь ему нужно 2 кВт·ч вместо 1. ' : state.disruption === 'break' ? 'Второй пост отключён. ' : '') + 'Выбери рейс и кВт на каждый час. Уложись в счёт отжига. Симплекс проверит цену на твоих бронях.</p>'
       + '<div class="targets">' + forecast(p,{entries}).map(b=>'<span class="' + (b.total===b.need?'good':'') + '">' + b.id + ' · ' + b.total + '/' + b.need + ' кВт·ч до ' + clock(b.departure) + '</span>').join('') + '</div>'
-      + (state.company.night === 4 ? '<details><summary>Шаг симплекса · как сэкономить 2 кр.?</summary><p>A нужно 3 кВт·ч. Начни с 2 кВт в 00:00 и 1 в 01:00. Перенос 1 кВт во второй час экономит 2 кр. Проверь, есть ли запас у сети и поста. Первое исчерпанное ограничение остановит перенос.</p></details>' : '')
+      + (state.company.night === 4 ? '<details><summary>Шаг симплекса · как сэкономить 2 ϟ?</summary><p>A нужно 3 кВт·ч. Начни с 2 кВт в 00:00 и 1 в 01:00. Перенос 1 кВт во второй час экономит 2 ϟ. Проверь, есть ли запас у сети и поста. Первое исчерпанное ограничение остановит перенос.</p></details>' : '')
       + '<div class="slots">' + cells + '</div><p class="notice">Счёт ' + money(cost) + ' · ориентир ' + money(best.cost) + ' · допустимый недозаряд ' + number(best.deficit) + ' кВт·ч</p>'
       + '<small>1 кВт за час даёт 1 кВт·ч. Займи дешёвый час до предела поста (2 кВт), сети или потребности рейса. 0 кВт оставляет бронь занятой.</small>'
 
@@ -794,7 +794,7 @@
       action = 'dispatch';
       label = task === 'heat' ? 'Настроить отжиг' : 'Распределить кВт';
       caption = task === 'heat' ? 'Выведи поиск из тупика на старте второй ночи.' :
-        state.mistake ? 'Исправь план и проверь выезды.' : 'Все выезды с первой проверки без подсказки · +3 кр.';
+        state.mistake ? 'Исправь план и проверь выезды.' : 'Все выезды с первой проверки без подсказки · +3 ϟ';
     }
     if (task && state.inspect === task) {
       action = task === 'grid' ? 'submit-grid' : 'tuned';
@@ -824,8 +824,8 @@
     if (state.tutorialDone) message = 'Обучение пройдено. В кампании сравнивай экономию с ценой поиска и содержанием депо. Нажми «К основной игре».';
     else if (state.result) message = 'Открой «Шаг расчёта» в итогах. Сравни решение отжига и реальный поворот симплекса.';
     else if (state.approved) message = 'Автобус встал на пост. Нажми «До события» и посмотри, кто готов к выезду.';
-    else if (state.hot) message = 'Счёт снизился с 7 до 5 кр. Отжиг попробовал другую бронь, а симплекс подобрал мощности. Утверди план.';
-    else if (state.run) message = 'План стоит 7 кр. Открой Катушку и нажми «Наорать», чтобы поиск попробовал пройти через более дорогой вариант.';
+    else if (state.hot) message = 'Счёт снизился с 7 до 5 ϟ. Отжиг попробовал другую бронь, а симплекс подобрал мощности. Утверди план.';
+    else if (state.run) message = 'План стоит 7 ϟ. Открой Катушку и нажми «Наорать», чтобы поиск попробовал пройти через более дорогой вариант.';
     else message = 'Открой «Пульт смены». Диспетчер сам предложит, кто и когда займёт пост.';
     const step = state.tutorialDone ? 6 : state.result ? 5 : state.approved ? 4 : state.hot ? 3 : state.run ? 2 : 1;
     coach.innerHTML = '<img alt="" src="' + art + 'foreman.webp"><div><strong>Семён «Катушка» · ' + (step < 6 ? 'шаг ' + step + ' из 5' : 'обучение завершено')
@@ -969,12 +969,12 @@
       state.searchReview = review;
       state.hotPlans = { before, after: hot.best };
       state.notice = 'Электричество ' + money(before.cost) + ' → ' + money(hot.best.cost) + ' · С доплатой ' + money(hot.best.cost + 2)
-        + (hot.best.score >= before.score - EPS ? ' · улучшения нет' : '') + '. −2 кр. сразу, ещё по −1 кр. в следующие две ночи. Повтор закрыт.';
+        + (hot.best.score >= before.score - EPS ? ' · улучшения нет' : '') + '. −2 ϟ сразу, ещё по −1 ϟ в следующие две ночи. Повтор закрыт.';
       return;
     }
     state.notice = 'Диспетчер поднял температуру до 8. '
       + (hot.best.score < before.score - EPS ? 'Найден лучший план.' : 'Сохранён лучший из двух запусков.')
-      + ' В итог смены войдёт 1 кр. за внеплановую работу.';
+      + ' В итог смены войдёт 1 ϟ за внеплановую работу.';
   }
 
   const handlers = {
