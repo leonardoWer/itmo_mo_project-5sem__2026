@@ -90,7 +90,7 @@ iframe{height:76dvh}
 .proof{display:grid;grid-template-columns:42% 58%;border-top:1px solid #49617a;padding-top:1.8cqw;margin-top:2.4cqw;color:var(--muted)}
 .proof b{font-size:2.45cqw;color:var(--mint);margin-bottom:.4cqw}
 .farewell{margin-top:2cqw;color:var(--mint)}
-main:has(.finish:not([hidden])) nav:after{display:none}
+
 nav button[aria-current=true]{background:var(--mint);color:#09182b}
 @media(min-aspect-ratio:1/1){
   section:not(.cover,.play) h2{margin-top:.7cqw}
