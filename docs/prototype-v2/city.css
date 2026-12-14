@@ -70,7 +70,7 @@ dialog form { float:right }
   #hud a,#hud button { font-size:.86rem }
   .goal { order:5; flex-basis:100%; border-left:none; padding-left:0; font-size:.9rem }
   .wallet { flex:1; display:block }
-  .wallet b { display:none }
+  .wallet b { display:inline-block; width:24px; height:24px; font-size:17px; line-height:18px; margin-right:6px }
   #hud .wallet small { font-size:.73rem }
   .score { font-size:.85rem }
   .atlas { height:calc(100svh - 134px); min-height:560px; background-size:cover,auto 100%; background-position:center }
