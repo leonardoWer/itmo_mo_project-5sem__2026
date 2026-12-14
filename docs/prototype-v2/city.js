@@ -2,6 +2,8 @@
 
 (() => {
   const N=Network, $=id=>document.getElementById(id);
+  const demo=new URLSearchParams(window.location.search).has('demo');
+  if (demo) document.documentElement.classList.add('demo');
   const key='night-city-v2-1';
   let city=N.create(), selected=-1, draft, result, powers=[], timer;
   const names=N.districts.map(d=>d.name);
@@ -18,7 +20,7 @@
     timer=setTimeout(()=>$('toast').hidden=true,4200);
   }
   try {
-    const saved=JSON.parse(localStorage.getItem(key));
+    const saved=!demo && JSON.parse(localStorage.getItem(key));
     if (saved?.sites?.length===3 && Number.isFinite(saved.cash)) city=saved;
   } catch { notify('Хранилище недоступно. Оставь вкладку открытой.'); }
   // Старые победы сохраняем отдельно. Новые требуют итоговой смены.
@@ -130,6 +132,7 @@
       route:city.sites.every(s=>s.level===3 && s.standby)?'Автоматизация':'Заявки города',
       cash:city.cash, shifts:city.sites.reduce((v,s)=>v+s.ticks,0)
     };
+    if (demo) return;
     try { localStorage.setItem(key,JSON.stringify(city)); }
     catch { notify('Не удалось сохранить город. Оставь вкладку открытой.'); }
   }
