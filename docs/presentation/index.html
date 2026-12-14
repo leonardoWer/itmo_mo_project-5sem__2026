@@ -3,52 +3,78 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ночная смена · Методы оптимизации</title>
-<link rel="stylesheet" href="slides.css">
+<link rel="stylesheet" href="slides.css?v=2">
 <main>
 <section class="cover">
 <small>ИТМО &nbsp; / &nbsp; Методы оптимизации &nbsp; / &nbsp; № 4</small>
 <h1>Ночная<br>смена</h1>
-<p>Как зарядить электробусы к выезду<br>и сколько стоит защита от задержек?</p>
-<b>Лев Левахин &nbsp; · &nbsp; Андрей Останин</b>
+<p>Симулятор управления депо электробусов</p>
+<div>Лев Левахин &nbsp; · &nbsp; Андрей Останин</div>
 </section>
-<section hidden>
-<small>Модель &nbsp; / &nbsp; Два уровня поиска</small>
-<h2>Кто займёт пост и сколько кВт получит?</h2>
-<p>Один пост обслуживает одну машину за раз. Суммарную мощность ограничивает подстанция. К выезду каждому автобусу нужен заданный заряд.</p>
-<div class="flow">
-<div><img src="../prototype/art/bus-mint.webp" alt=""><h3>Имитация отжига</h3>Меняет бронь автобуса на конкретный час. Иногда принимает более дорогой план.</div>
-<div class="exchange">Брони по часам<strong>⟶</strong><strong>⟵</strong>Цена или штраф<br>за недозаряд</div>
-<div><img src="../prototype/art/charger.webp" alt=""><h3>Симплекс-метод</h3>При заданных бронях подбирает мощности по часам и сценариям с учётом тарифов и лимитов.</div>
+<section hidden class="overview">
+<small>Остановка &nbsp; / &nbsp; Знакомство с депо</small>
+<h2>Вы управляете ночной сменой</h2>
+<p>Зарядите парк к утру и вложите прибыль от рейсов в развитие сети</p>
+<div class="steps">
+<figure><img src="../prototype/art/bus-amber.webp" alt=""><b>Составьте очередь</b>Отжиг подбирает брони</figure>
+<figure><img src="../prototype/art/charger.webp" alt=""><b>Распределите мощность</b>Симплекс подбирает кВт</figure>
+<figure><img src="../prototype/art/station.webp" alt=""><b>Расширяйте сеть</b>Новые посты и районы</figure>
 </div>
+<aside>Я Ася, энергетик депо <em>Начнём с двух машин, а к финалу выпустим на линию сразу 12</em></aside>
 </section>
 <section hidden>
-<small>Расчёт &nbsp; / &nbsp; 2 автобуса · 1 пост · 4 часа</small>
-<h2>Экономия в среднем и цена задержки</h2>
-<p>Тарифы по часам — <b>1, 1, 5, 7 ₽/кВт·ч</b>. Из сети нужны 18,75 кВт·ч для A и 15 для B.<br>Минимакс оставляет второй час для A и третий для B. Получаем <b>18,75 × 1 + 15 × 5 = 93,75 ₽</b>.</p>
-<table>
-<thead><tr><th>Критерий и брони</th><th>Вовремя<br>60%</th><th>Позже B<br>25%</th><th>Позже оба<br>15%</th><th>Среднее<br>₽</th><th>Максимум<br>₽</th></tr></thead>
-<tbody><tr><th>Минимакс<code>· A B ·</code></th><td>93,75</td><td>93,75</td><td>93,75</td><td>93,75</td><td><b>93,75</b></td></tr>
-<tr><th>Минимум среднего<code>A B A B</code></th><td>33,75</td><td>123,75</td><td>198,75</td><td><b>81,00</b></td><td>198,75</td></tr></tbody>
-</table>
-<p class="gold">Второй план экономит в среднем 12,75 ₽, но в худшем случае стоит на 105 ₽ больше.</p>
-<div>Проверили заряд к выезду и лимиты. Перебор 54 расписаний с HiGHS подтвердил оба минимума.</div>
+<small>Остановка &nbsp; / &nbsp; Планирование</small>
+<h2>Как два метода делят работу?</h2>
+<p>Один пост обслуживает одну машину за раз · Мощность всей сети ограничена</p>
+<div class="flow">
+<figure><b>Имитация отжига</b>Меняет очередь
+<div class="queue"><img src="../prototype/art/bus-mint.webp" alt="B"><img src="../prototype/art/bus-amber.webp" alt="A"></div>
+<div class="hours">B · 00:00<span>A · 01:00</span></div></figure>
+<div class="exchange">Брони по часам<i></i><i></i>Цена или штраф<br>за недозаряд</div>
+<figure><b>Симплекс-метод</b>Подбирает мощность
+<div class="power"><span>1 кВт</span><span>2 кВт</span></div>
+<div class="hours">B · 00:00<span>A · 01:00</span></div></figure>
+</div>
+<aside>Иногда отжиг принимает более дорогой план <em>Так он может найти выход из локального минимума</em></aside>
 </section>
 <section hidden class="play">
-<header><small>Игра &nbsp; / &nbsp; Литейное депо</small><b>1 &nbsp; Выберите очередь → 2 &nbsp; Задайте мощность</b><button id="restart">Сначала ↻</button></header>
+<header><small>Остановка &nbsp; / &nbsp; Первая смена</small><b>Кому отдадим дешёвый час?</b><button id="restart">Сначала ↻</button></header>
 <iframe title="Первая смена без сохранения" src="../prototype-v2/city.html?demo"></iframe>
 </section>
-<section hidden class="end">
-<small>Итоги &nbsp; / &nbsp; Ограничения модели</small>
-<h2>Что даёт запас по времени?</h2>
-<h3>Счёт до 93,75 ₽ в трёх сценариях</h3>
-<p>Переносим обе зарядки на час позже. Даже при задержке обоих автобусов они успевают к своим броням.</p>
-<h3>Труднее всего учесть неизвестное будущее</h3>
-<p>Брони общие для всех сценариев. Пока диспетчер видит одинаковые события, мощности тоже должны совпадать.</p>
-<h3>Где доказан минимум?</h3>
-<p>На малом примере проверили все варианты. При большом числе броней отжиг даёт лучший найденный план.</p>
-<a href="https://github.com/leonardoWer/itmo_mo_project-5sem__2026" target="_blank" rel="noopener">github.com/leonardoWer/itmo_mo_project-5sem__2026 ↗</a>
+<section hidden>
+<small>Остановка &nbsp; / &nbsp; Расчёт с задержками</small>
+<h2>Как задержки меняют счёт?</h2>
+<p>Два автобуса, один пост, четыре часа и три сценария возврата</p>
+<div class="chart">
+<div></div><b>Средний счёт</b><b>Худший счёт</b>
+<div><b>Минимакс</b>Ограничиваем риск</div>
+<div class="bar" style="--w:47.17%">93,75 ₽</div><div class="bar" style="--w:47.17%">93,75 ₽</div>
+<div><b>Минимум среднего</b>Снижаем средний счёт</div>
+<div class="bar" style="--w:40.75%">81 ₽</div><div class="bar costly" style="--w:100%">198,75 ₽</div>
+</div>
+<aside>Второй план экономит в среднем 12,75 ₽ за смену <em>Но если опоздают оба автобуса, он обойдётся на 105 ₽ дороже первого</em></aside>
 </section>
-<footer><a href="../prototype-v2/index.html">‹ В игру</a><nav aria-label="Слайды"></nav><button id="full">На весь экран</button><button id="prev" aria-label="Назад">←</button><output></output><button id="next" aria-label="Вперёд">→</button></footer>
+<section hidden>
+<small>Остановка &nbsp; / &nbsp; Проверка решения</small>
+<h2>Почему мы доверяем расчёту?</h2>
+<p>Главная трудность — выбрать мощность, пока мы ещё не знаем, кто опоздает</p>
+<div class="timeline">
+<figure>1-й час · 1 ₽/кВт·ч<b>Свободно</b></figure>
+<figure>2-й час · 1 ₽/кВт·ч<img src="../prototype/art/bus-amber.webp" alt="Автобус A"><b>A · 18,75 × 1 ₽</b></figure>
+<figure>3-й час · 5 ₽/кВт·ч<img src="../prototype/art/bus-mint.webp" alt="Автобус B"><b>B · 15 × 5 ₽</b></figure>
+<figure>4-й час · 7 ₽/кВт·ч<b>Свободно</b></figure>
+</div>
+<div class="result">Минимакс &nbsp; · &nbsp; 18,75 + 75 = <strong>93,75 ₽</strong> &nbsp; во всех трёх сценариях</div>
+<aside>Проверили заряд и лимиты, перебрали 54 расписания, сверили оба минимума с HiGHS <em>Для большого парка отжиг даёт лучший найденный план без гарантии оптимума</em></aside>
+</section>
+<section hidden class="cover finish">
+<small>Конечная &nbsp; / &nbsp; Утренний выпуск</small>
+<h1>Спасибо<br>за внимание!</h1>
+<p>Лев Левахин &nbsp; · &nbsp; Андрей Останин</p>
+<a target="_blank" rel="noopener" href="https://github.com/leonardoWer/itmo_mo_project-5sem__2026">github.com/leonardoWer/itmo_mo_project-5sem__2026 ↗</a>
+<div class="fleet"><img src="../prototype/art/bus-amber.webp" alt=""><img src="../prototype/art/bus-mint.webp" alt=""><img src="../prototype/art/bus-lavender.webp" alt=""></div>
+</section>
+<footer><a href="../prototype-v2/index.html">‹ В игру</a><nav aria-label="Маршрут презентации"></nav><button id="full">На весь экран</button><button id="prev" aria-label="Назад">←</button><output></output><button id="next" aria-label="Вперёд">→</button></footer>
 </main>
-<script src="slides.js"></script>
+<script src="slides.js?v=2"></script>
 </html>

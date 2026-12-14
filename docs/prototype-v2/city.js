@@ -10,7 +10,7 @@
   const levels=['I','II','III'];
   const labels={buy:'Купить район',post:'Второй пост',grid:'Сеть 4 кВт',bus:'Электробус D',level:'Нанять Льва',expert:'Нанять Марка'};
   const clock=h=>String(h).padStart(2,'0')+':00';
-  const cash=n=>n.toLocaleString('ru-RU')+' кр.';
+  const cash=n=>n.toLocaleString('ru-RU')+(demo?' кр':' кр.');
   const icon=(i,staff=false)=>'<i class="portrait '+(staff?'worker':'')+'" style="--x:'+i*50+'%" aria-hidden="true"></i>';
   const button=(name,text,cls='',disabled=false)=>'<button data-do="'+name+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+text+'</button>';
   function notify(message) {
@@ -291,7 +291,7 @@
   }
   function location(s) {
     const d=N.districts[s.id];
-    const note=!s.id&&!expanded() ? (s.count===2?'Выпусти оба рейса к 03:00. Сравни прибыль двух очередей.':'Подготовь два поста и сеть 4 кВт для четвёртого рейса.') : d.note;
+    const note=demo?'Зарядите обе машины к 03:00':!s.id&&!expanded() ? (s.count===2?'Выпусти оба рейса к 03:00. Сравни прибыль двух очередей.':'Подготовь два поста и сеть 4 кВт для четвёртого рейса.') : d.note;
     const scene='<div class="scene-city district'+s.id+'"><div><small>'+(expanded()?'РАЙОН 0'+(s.id+1):'СМЕНА '+(s.ticks+1))+' / '+(s.owned?s.posts+(s.posts===1?' пост · ':' поста · ')+s.limit+' кВт':'Участок свободен')+'</small><h1>'+d.name+'</h1><p>'+note+'</p></div></div>';
     if (!s.owned) {
       $('city').innerHTML='<section class="property">'+scene+'<div class="paper"><h2>Новый филиал</h2><p>Два автобуса, один пост, сеть 3 кВт и энергетик Ася. Оплата первых двух рейсов '+cash(d.pay)+'.</p><p>Тарифы по часам · '+d.rates.join(' / ')+' кр. за кВт·ч</p>'+offer(s,'buy',city.cash<d.price?'Накопи ещё '+cash(d.price-city.cash):'Средства готовы')+'</div></section>';
@@ -328,11 +328,15 @@
     const alternatives=[0,1].map(anchor=>N.solve({...draft,anchor}));
     const choice=draft.anchor;
     $('console').innerHTML='<small>01 / ОЧЕРЕДЬ НА ПОСТ</small><h2>Кто зарядится первым?</h2>'
-      +'<p>00:00 · 3 кр. за кВт·ч &nbsp; / &nbsp; 01:00 · 1 кр. за кВт·ч</p>'
+      +'<p>00:00 · '+cash(3)+' за кВт·ч &nbsp; / &nbsp; 01:00 · '+cash(1)+' за кВт·ч</p>'
       +'<div class="queues">'+alternatives.map((r,i)=>button('queue:'+i,
         '<small>00:00 → 01:00</small><strong>'+(i?'B → A':'A → B')+'</strong><span>Счёт '+cash(r.plan.cost)+' · прибыль '+cash(r.rate)+'</span>',choice===i?'chosen':'')).join('')+'</div>'
       +(choice===-1?'<p class="dim">Выбери порядок зарядки. До запуска решение можно менять.</p>':
         '<p class="'+(choice?'good':'warn')+'">'+(choice?'A берёт 2 кВт·ч в дешёвый час. Расходы снизились с 7 до 5 кр.':'Оба успеют, но на A уйдёт 6 кр. Проверь другую очередь.')+'</p>');
+    if (demo) {
+      $('console').querySelector('p:last-child').textContent=choice<0?'Выберите очередь':
+        choice?'Дешёвый час достался A · Экономия 2 кредита':'На зарядку A уйдёт 6 кредитов · Попробуйте поменять очередь';
+    }
     if(choice<0) return;
     result=alternatives[choice];
     powers=result.plan.entries.map(()=>0);
@@ -342,6 +346,7 @@
         const bus=result.plan.entries[i].bus;
         return '<div><b>'+clock(h)+' · '+bus+'</b><div class="switches">'+[0,1,2].map(n=>button('power:'+i+'-'+n,n+' кВт',n?'':'chosen')).join('')+'</div><small id="load'+h+'"></small></div>';
       }).join('')+'</div><div id="balance" aria-live="polite"></div>'+button('apply','Выпустить на линию','primary');
+    if (demo) $('console').querySelector('h2:last-of-type + p').textContent='За час 1 кВт даёт 1 кВт·ч';
     balance();
   }
 
@@ -585,7 +590,7 @@
     }
   });
   window.addEventListener('storage',e=>{
-    if (e.key!==key || !e.newValue) return;
+    if (demo || e.key!==key || !e.newValue) return;
     const updated=JSON.parse(e.newValue);
     if (updated.sites?.length!==3) return;
     const old=city.sites[selected];

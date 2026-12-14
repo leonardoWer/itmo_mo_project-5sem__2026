@@ -5,6 +5,7 @@ let index = 0;
 const tabs = slides.map((slide, i) => {
   const button = document.createElement('button');
   button.textContent = i + 1;
+  button.title = slide.querySelector('small').textContent;
   button.onclick = () => show(i);
   document.querySelector('nav').append(button);
   return button;
@@ -12,6 +13,7 @@ const tabs = slides.map((slide, i) => {
 function show(i) {
   if (!slides[i]) return;
   index = i;
+  document.querySelector('nav').style.setProperty('--stop', i);
   slides.forEach((slide, n) => {
     slide.hidden = i !== n;
     tabs[n].setAttribute('aria-current', i === n);
