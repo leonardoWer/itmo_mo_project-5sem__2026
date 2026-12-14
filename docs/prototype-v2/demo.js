@@ -1,5 +1,26 @@
 'use strict';
 
+// Прогноз не меняет кассу до выплаты за рейсы
+function demoWallet(balance, alternatives, choice) {
+  const box=document.createElement('div');
+  box.className='demo-wallet';
+  box.setAttribute('role','status');
+  box.innerHTML='<div><small>Касса депо</small><strong>'+balance+' ϟ</strong></div>';
+  if (alternatives) {
+    const preview=document.createElement('div');
+    preview.className='wallet-preview';
+    if (choice<0) preview.textContent='Выберите очередь для прогноза';
+    else {
+      const gain=alternatives[choice].rate;
+      const diff=gain-alternatives[1-choice].rate;
+      preview.innerHTML='<strong>+'+gain+' ϟ → '+(balance+gain)+' ϟ к утру</strong>'+
+        '<small>На '+Math.abs(diff)+' ϟ '+(diff>0?'больше':'меньше')+', чем при '+(choice?'A → B':'B → A')+'</small>';
+    }
+    box.append(preview);
+  }
+  return box;
+}
+
 // Независимые игровые ситуации после ручного выпуска, без доступа к сохранению
 function showDemoReport(report) {
   const root=document.getElementById('city');

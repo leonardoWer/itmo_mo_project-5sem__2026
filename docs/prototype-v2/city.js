@@ -330,10 +330,19 @@
     $('console').innerHTML='<small>01 / ОЧЕРЕДЬ НА ПОСТ</small><h2>Кто зарядится первым?</h2>'
       +'<p>00:00 · '+cash(3)+' за кВт·ч &nbsp; / &nbsp; 01:00 · '+cash(1)+' за кВт·ч</p>'
       +'<div class="queues">'+alternatives.map((r,i)=>button('queue:'+i,
-        '<small>00:00 → 01:00</small><strong>'+(i?'B → A':'A → B')+'</strong><span>Счёт '+cash(r.plan.cost)+' · прибыль '+cash(r.rate)+'</span>',choice===i?'chosen':'')).join('')+'</div>'
+        '<small>00:00 → 01:00</small><strong>'+(i?'B → A':'A → B')+'</strong><span>'+(demo?'Зарядка ':'Счёт ')+cash(r.plan.cost)+(demo?'':' · прибыль '+cash(r.rate))+'</span>',choice===i?'chosen':'')).join('')+'</div>'
       +(choice===-1?'<p class="dim">Выбери порядок зарядки. До запуска решение можно менять.</p>':
         '<p class="'+(choice?'good':'warn')+'">'+(choice?'A берёт 2 кВт·ч в дешёвый час. Расходы снизились с 7 до 5 ϟ':'Оба успеют, но на A уйдёт 6 ϟ. Проверь другую очередь.')+'</p>');
     if (demo) {
+      const fleet=document.querySelector('.fleet-row');
+      fleet.before(demoWallet(city.cash,alternatives,choice));
+      const buses=alternatives[0].p.buses;
+      [...fleet.children].forEach((card,i)=>{
+        const bus=buses[i];
+        card.querySelector('span').innerHTML='<strong>Автобус '+bus.id+'</strong>'+
+          '<span class="energy-need">Нужно '+bus.need+' кВт·ч</span>'+
+          '<small class="energy-state">'+clock(bus.arrival)+' - '+clock(bus.departure)+'</small>';
+      });
       $('console').querySelector('p:last-child').textContent=choice<0?'Выберите очередь':
         choice?'Дешёвый час достался A · Экономия 2 ϟ':'На зарядку A уйдёт 6 ϟ · Попробуйте поменять очередь';
     }
@@ -423,6 +432,10 @@
     document.querySelectorAll('.fleet-row>div').forEach((el,i)=>{
       const b=forecast[i];
       el.classList.toggle('charged',b.total===b.need);
+      if(demo) {
+        el.querySelector('.energy-state').textContent='По плану '+b.total+' из '+b.need+' кВт·ч';
+        return;
+      }
       el.querySelector('strong').textContent=b.id+' · '+b.total+'/'+b.need+' кВт·ч';
     });
     const apply=document.querySelector('[data-do="apply"]');
@@ -431,6 +444,10 @@
     const issue=forecast.find(b=>b.total!==b.need);
     apply.textContent=result.plan.deficit?'Сначала исправь брони':issue?issue.id+' · '+(issue.total<issue.need?'добавь ':'убери ')+Math.abs(issue.need-issue.total)+' кВт·ч':
       !ready?'Проверь сеть и прибыль':opening()?'Выпустить на линию':'Включить автопилот';
+    if(demo) {
+      $('balance').textContent=ready?'Оба автобуса готовы к выезду':'';
+      return;
+    }
     $('balance').innerHTML=forecast.map(b=>'<b class="'+(b.total===b.need?'good':b.total>b.need?'bad':'')+'">'+b.id+' '+b.total+'/'+b.need+'</b>').join(' ')+' · Счёт '+cash(bill)+
       (ready?'<p><b>К утру +'+cash(result.pay-bill-result.upkeep)+'</b>'+
       (bill>result.goal?' · переплата '+cash(bill-result.goal)+' за ночь':' · цель достигнута')+'</p>':'');
@@ -483,6 +500,7 @@
       showDemoReport('<small>ЛИТЕЙНОЕ · ОТЧЁТ ЗА СМЕНУ · 06:00</small><h2 class="good">Оба автобуса на линии</h2>'+
         plan+'<p>Выручка · '+cash(result.pay)+'</p><p>Зарядка · '+cash(cost)+'</p>'+
         '<h2 class="good">Прибыль +'+cash(earned)+'</h2>');
+      document.querySelector('.lab .paper').prepend(demoWallet(city.cash));
     },duration);
   }
   function settle() {
