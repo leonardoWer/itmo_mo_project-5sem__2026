@@ -35,3 +35,14 @@ test('FR-02: при нулевом доходе район остаётся в �
   assert.equal(site.active, false);
   assert.equal(city.cash, 12);
 });
+
+test('FR-02: два допустимых поста вместе превышают лимит сети, после исправления выпуск проходит', () => {
+  const site = {...Network.create().sites[0], count: 3, posts: 2, limit: 3};
+  const {entries} = Network.solve(site).plan;
+  const powers = entries.map(e => e.power);
+  const overloaded = entries.map(e => e.hour === 1 ? 2 : e.power);
+  assert.equal(Network.commission(site, overloaded, 0), 'Превышен лимит подстанции');
+  assert.equal(site.active, false);
+  assert.equal(Network.commission(site, powers, 0), '');
+  assert.equal(site.active, true);
+});
