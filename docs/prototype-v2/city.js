@@ -13,8 +13,10 @@
   const cash=n=>n.toLocaleString('ru-RU')+' ϟ';
   const icon=(i,staff=false)=>'<i class="portrait '+(staff?'worker':'')+'" style="--x:'+i*50+'%" aria-hidden="true"></i>';
   const button=(name,text,cls='',disabled=false)=>'<button data-do="'+name+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+text+'</button>';
+  let saveFailed=false;
   function notify(message) {
-    $('toast').textContent=message;
+    const warning='Не удалось сохранить город. Оставь вкладку открытой.';
+    $('toast').textContent=saveFailed ? [message,warning].filter(Boolean).join(' ') : message;
     $('toast').hidden=false;
     clearTimeout(timer);
     timer=setTimeout(()=>$('toast').hidden=true,4200);
@@ -133,8 +135,13 @@
       cash:city.cash, shifts:city.sites.reduce((v,s)=>v+s.ticks,0)
     };
     if (demo) return;
-    try { localStorage.setItem(key,JSON.stringify(city)); }
-    catch { notify('Не удалось сохранить город. Оставь вкладку открытой.'); }
+    try {
+      localStorage.setItem(key,JSON.stringify(city));
+      saveFailed=false;
+    } catch {
+      saveFailed=true;
+      notify('');
+    }
   }
 
   const expanded=()=>city.expanded || city.sites.slice(1).some(s=>s.owned) ||
