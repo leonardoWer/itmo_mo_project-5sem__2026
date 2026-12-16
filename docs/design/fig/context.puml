@@ -1,0 +1,13 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam ArrowColor #17566B
+skinparam defaultTextAlignment center
+skinparam backgroundColor white
+actor Директор as P
+rectangle "Ночная смена 2.1\n[Программная система]" as S #C4F1EB
+rectangle "GitHub Pages\n[Внешняя система]" as H
+P --> S : настройки и выпуск / браузер
+S --> H : загрузка ресурсов / HTTPS GET
+@enduml

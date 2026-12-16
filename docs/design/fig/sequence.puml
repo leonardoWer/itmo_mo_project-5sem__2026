@@ -1,0 +1,46 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam ArrowColor #17566B
+skinparam defaultTextAlignment center
+skinparam backgroundColor white
+actor Директор as P
+participant City as U
+database localStorage as L
+participant Network as N
+participant Company as C
+participant Depot as D
+participant Simplex as S
+U -> N : create()
+U -> L : getItem(key)
+U -> U : JSON, три района, конечная касса\nиначе оставить начальный город
+P -> U : выбрать район и очередь
+U -> N : solve(site)
+N -> D : search(problem, seed, profile)
+loop оценка новой брони
+D -> S : minimize(стоимость)
+alt несовместность
+S --> D : values = null
+D -> S : минимум дефицита, затем стоимости
+end
+S --> D : мощности и журнал
+end
+D --> N : лучший план и история
+N -> C : windowGap(problem)
+N --> U : план, дефицит и доход
+P -> U : задать мощности и подтвердить
+U -> N : commission(candidate, powers, now)
+N -> N : solve(candidate)
+alt дефицит
+N --> U : отказ в выпуске
+else заряда достаточно по плану
+N -> D : executeHour и forecast
+alt нарушение или доход <= 0 или есть заявка
+N --> U : причина отказа
+else успех
+N --> U : район запущен
+U -> L : setItem(key, JSON)
+end
+end
+@enduml

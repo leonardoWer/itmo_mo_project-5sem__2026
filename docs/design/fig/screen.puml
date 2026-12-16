@@ -1,0 +1,21 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam ArrowColor #17566B
+skinparam defaultTextAlignment center
+skinparam backgroundColor white
+salt
+{
+  <b>Литейное депо | Касса 12 ϟ
+  1 пост | Лимит 3 кВт
+  {#
+   Час | Тариф | Автобус | Мощность
+   0 | 3 | B | "1 кВт"
+   1 | 1 | A | "2 кВт"
+   2 | 5 | свободно | .
+  }
+  Расход 5 ϟ | Доход +5 ϟ
+  [Изменить очередь] | [Запустить район]
+}
+@enduml

@@ -1,0 +1,51 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam ArrowColor #17566B
+skinparam defaultTextAlignment center
+skinparam backgroundColor white
+class Site {
+ id : int
+ posts : int
+ limit : float
+ anchor : int
+ active : boolean
+}
+class Problem {
+ tariffs : float[]
+ limit : float
+}
+class Plan {
+ cost : float
+ deficit : float
+ score : float
+}
+class Entry {
+ bus : string
+ hour : int
+ post : int
+ power : float
+}
+class Network <<module>> {
+ +solve(site)
+ +commission(site,powers,now)
+}
+class Company <<module>> {
+ +windowGap(problem)
+}
+class Depot <<module>> {
+ +search(problem,seed,profile)
+ +evaluate(problem,bookings)
+}
+class Simplex <<module>> {
+ +minimize(cost,rows,labels)
+}
+Network ..> Site : обновляет
+Network ..> Problem : строит
+Network ..> Depot : ищет
+Network ..> Company : проверяет окно
+Depot ..> Simplex : решает ЛП
+Depot ..> Plan : оценивает
+Plan "1" *-- "0..*" Entry
+@enduml

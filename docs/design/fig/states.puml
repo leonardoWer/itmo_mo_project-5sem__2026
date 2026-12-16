@@ -1,0 +1,15 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam ArrowColor #17566B
+skinparam defaultTextAlignment center
+skinparam backgroundColor white
+[*] --> Closed : другие районы
+[*] --> Planning : Литейное
+Closed --> Planning : покупка
+Planning --> Planning : отказ
+Planning --> Active : успешный выпуск
+Active --> Active : выплата или резерв
+Active --> Planning : инцидент без резерва
+@enduml

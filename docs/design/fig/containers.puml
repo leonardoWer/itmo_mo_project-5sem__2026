@@ -1,0 +1,17 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam ArrowColor #17566B
+skinparam defaultTextAlignment center
+skinparam backgroundColor white
+actor Директор as P
+rectangle "Ночная смена 2.1" {
+rectangle "Город [Web-приложение]\nHTML, CSS, JavaScript" as W #C4F1EB
+database "Сохранение [Хранилище]\nlocalStorage" as L
+}
+rectangle "GitHub Pages [Внешняя система]" as H
+P --> W : ввод и отчёт / DOM
+W --> L : чтение и запись JSON / Web Storage API
+W --> H : HTML, скрипты, стили / HTTPS GET
+@enduml

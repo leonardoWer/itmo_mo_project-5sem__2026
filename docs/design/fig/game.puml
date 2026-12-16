@@ -1,0 +1,32 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam ArrowColor #17566B
+skinparam defaultTextAlignment center
+skinparam backgroundColor white
+start
+:Выбрать район и очередь;
+repeat
+:Оценить дефицит и цену;
+if (Дефицит?) then (да)
+:Изменить бронь или оборудование;
+else (нет)
+:Настроить мощности и проверить выпуск;
+endif
+repeat while (Отказ или дефицит?) is (да)
+:Получить доход и сравнить затраты;
+:Развить районы и пройти испытания;
+:Проверить условия допуска к финалу;
+if (Допуск есть?) then (да)
+:Решить смену с задержкой;
+if (Выпуск полный и прибыль от 7?) then (да)
+:Зафиксировать победу;
+else (нет)
+:Разобрать ошибку и повторить финал;
+endif
+else (нет)
+:Вернуться на карту;
+endif
+stop
+@enduml

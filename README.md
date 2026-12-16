@@ -44,7 +44,7 @@
 - [Алгоритмы](docs/04_algorithm.md)
 - [Пример решения](docs/05_example.md)
 - [Заключение](docs/06_conclusion.md)
-- [Материалы ПрИС](docs/design/)
+- [Дизайн-документ ПрИС](docs/design/design-document.md) · [Оглавление, исходники схем и история версий](docs/design/)
 - [Приложение и инструкция запуска](app/README.md)
 - [Доска задач команды](https://github.com/users/leonardoWer/projects/9)
 

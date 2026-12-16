@@ -1,0 +1,25 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam ArrowColor #17566B
+skinparam defaultTextAlignment center
+skinparam backgroundColor white
+rectangle "Город / JavaScript" {
+rectangle "City / city.js\nПульт и карта" as U
+rectangle "Trials / trials.js\nУчебные проверки" as T
+rectangle "Network / network.js\nУправление районами" as N #C4F1EB
+rectangle "Company / company.js\nДефицит окна" as C
+rectangle "Depot / model.js\nПоиск и проверка" as D #C4F1EB
+rectangle "Simplex / simplex.js\nЛинейный решатель" as L
+U --> N : JS solve, commission, tick
+U --> T : JS check, chart
+T --> N : JS problem, solve
+T --> D : JS search, evaluate
+N --> C : JS windowGap
+N --> D : JS search, forecast
+D --> L : JS minimize
+}
+database "Сохранение" as S
+U --> S : JSON / Web Storage API
+@enduml

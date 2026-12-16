@@ -1,0 +1,32 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam ArrowColor #17566B
+skinparam defaultTextAlignment center
+skinparam backgroundColor white
+object "lit : Site" as S {
+ id = 0
+ posts = 1
+ anchor = 1
+}
+object "best : Plan" as P {
+ cost = 5
+ deficit = 0
+}
+object "a : Entry" as A {
+ bus = A
+ hour = 1
+ post = 0
+ power = 2
+}
+object "b : Entry" as B {
+ bus = B
+ hour = 0
+ post = 0
+ power = 1
+}
+S ..> P : solve(lit).plan
+P *-- A
+P *-- B
+@enduml

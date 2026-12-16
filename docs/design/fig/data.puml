@@ -1,0 +1,44 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam ArrowColor #17566B
+skinparam defaultTextAlignment center
+skinparam backgroundColor white
+entity City {
+ cash : number
+ gridPassed : boolean
+ heatPassed : boolean
+}
+entity Site {
+ id : integer <<PK>>
+ count : integer
+ posts : integer
+ rate : number
+ active : boolean
+}
+entity Order {
+ success : boolean
+ amount : number
+}
+entity Bus {
+ id : string
+ arrival : integer
+ departure : integer
+ need : number
+}
+entity Slot {
+ hour : integer
+ tariff : number
+}
+entity Booking {
+ post : integer
+ power : number
+}
+City ||--|{ Site : содержит
+Site ||--o| Order : заявка
+Site ||--|{ Bus : парк
+Site ||--|{ Slot : часы
+Bus ||--o{ Booking : занимает
+Slot ||--o{ Booking : включает
+@enduml
