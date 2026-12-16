@@ -1,6 +1,19 @@
 # ПрИС · Ночная смена 2.1
 
-**[Открыть дизайн-документ](design-document.md)** · [Играть](https://leonardower.github.io/itmo_mo_project-5sem__2026/prototype-v2/city.html) · [Интерфейс](design-system.md) · [Репозиторий МетОпт](https://github.com/leonardoWer/itmo_mo_project-5sem__2026)
+**[Скачать PDF](design-document.pdf)** · [Читать на GitHub](design-document.md) · [Играть](https://leonardower.github.io/itmo_mo_project-5sem__2026/prototype-v2/city.html) · [Интерфейс](design-system.md) · [Репозиторий МетОпт](https://github.com/leonardoWer/itmo_mo_project-5sem__2026)
+
+## Материалы для проверки
+
+Лев Левахин · поток 1.3 · ИСУ 343730<br>
+Андрей Останин · поток 1.1 · ИСУ 466977
+
+| Раздел | Содержание |
+|---|---|
+| [Требования](design-document.md#3-требования) и [матрица](design-document.md#матрица-трассируемости) | 8 функциональных и 7 нефункциональных требований, компоненты и проверки |
+| [Связь с МетОпт](design-document.md#4-оптимизационная-задача-и-схема-решения) | Постановка, схема, соответствие методов и модулей |
+| [IDEF0](design-document.md#5-бизнес-процессы-до-и-после-внедрения) | A-0 и A0 для обоих процессов |
+| [C4](design-document.md#6-архитектура-c4) и [UML](design-document.md#7-uml) | Три уровня архитектуры, классы, объекты, последовательность и состояния |
+| [Приёмка](design-document.md#10-качество-и-риски) | Команды запуска, результаты проверок и ограничения |
 
 ## Оглавление
 

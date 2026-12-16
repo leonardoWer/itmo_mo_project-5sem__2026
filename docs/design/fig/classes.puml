@@ -9,12 +9,20 @@ class Site {
  id : int
  posts : int
  limit : float
+ owned : boolean
+ count : int
  anchor : int
  active : boolean
 }
 class Problem {
  tariffs : float[]
  limit : float
+}
+class Bus {
+ id : string
+ arrival : int
+ departure : int
+ need : float
 }
 class Plan {
  cost : float
@@ -39,8 +47,10 @@ class Depot <<module>> {
  +evaluate(problem,bookings)
 }
 class Simplex <<module>> {
- +minimize(cost,rows,labels)
+ +minimize(cost,constraints,labels)
 }
+Problem "1" *-- "1..*" Bus
+Entry ..> Bus : bus = id
 Network ..> Site : обновляет
 Network ..> Problem : строит
 Network ..> Depot : ищет

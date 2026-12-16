@@ -13,6 +13,7 @@ rectangle "Company / company.js\nДефицит окна" as C
 rectangle "Depot / model.js\nПоиск и проверка" as D #C4F1EB
 rectangle "Simplex / simplex.js\nЛинейный решатель" as L
 U --> N : JS solve, commission, tick
+U --> D : JS forecast
 U --> T : JS check, chart
 T --> N : JS problem, solve
 T --> D : JS search, evaluate
